@@ -128,7 +128,7 @@ export function createServer(engine: Engine): http.Server {
       if (method === 'POST' && route === '/api/ingest') {
         const body = (await readJson(req)) as IngestBody;
         if (!Array.isArray(body?.events)) throw new HttpError(400, 'expected { dev, events: [...] }');
-        const added = engine.ingest(String(body.dev ?? ''), body.events, Array.isArray(body.artifacts) ? body.artifacts : []);
+        const added = engine.ingest(String(body.dev ?? ''), body.events);
         afterIngest();
         return send(res, 200, { added, received: body.events.length });
       }

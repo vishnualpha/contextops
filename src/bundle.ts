@@ -34,8 +34,8 @@ export function filesForRepo(recs: Rec[], repo: string): OutFile[] {
         ...(refs.length ? ['2. Add these lines to CLAUDE.md (Claude Code) or AGENTS.md (Codex, Cursor):', ...refs.map((r) => `     ${r}`)] : []),
         `${refs.length ? 3 : 2}. Commit. Skills under .claude/skills/ are picked up by Claude Code on their own.`,
         '',
-        'ContextOps marks each file as applied once it sees it in the repo, then checks whether cost came down.',
-        'It also watches the traces for each skill, and flags one that was downloaded but is not being called.',
+        'ContextOps does not look inside your repo. It watches the traces: a skill counts as applied once an',
+        'agent calls it, and one that was downloaded but is never called is flagged on the dashboard.',
         '',
       ].join('\n'),
     });

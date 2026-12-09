@@ -28,7 +28,7 @@ function ask(i: number, ts: number, dev: string, source: string, skill = ''): Ev
 const seed = (e: Engine): void => {
   const evs: Ev[] = [];
   ['asha', 'ben', 'chen', 'asha', 'ben'].forEach((dev, i) => evs.push(...ask(i, NOW - 60 * HOUR + i * HOUR, dev, 'claude-code')));
-  e.ingest('team', evs, [], NOW - 48 * HOUR);
+  e.ingest('team', evs, NOW - 48 * HOUR);
 };
 const skillOf = (e: Engine, now: number) => e.refresh(now).recs.find((r) => r.kind === 'skill')!;
 
@@ -43,17 +43,17 @@ test('a downloaded skill that matching asks never call is flagged "downloaded bu
   assert.deepEqual(skillOf(e, NOW - 46 * HOUR).usage, { asks: 0, calls: 0, unused: false }, 'no asks since the download: no verdict');
 
   // Two more asks, still no call: under the minimum, so it stays quiet.
-  e.ingest('team', [...ask(10, NOW - 40 * HOUR, 'asha', 'claude-code'), ...ask(11, NOW - 39 * HOUR, 'ben', 'claude-code')], [], NOW - 38 * HOUR);
+  e.ingest('team', [...ask(10, NOW - 40 * HOUR, 'asha', 'claude-code'), ...ask(11, NOW - 39 * HOUR, 'ben', 'claude-code')], NOW - 38 * HOUR);
   assert.equal(skillOf(e, NOW - 38 * HOUR).usage!.unused, false);
 
-  e.ingest('team', ask(12, NOW - 30 * HOUR, 'chen', 'claude-code'), [], NOW - 29 * HOUR);
+  e.ingest('team', ask(12, NOW - 30 * HOUR, 'chen', 'claude-code'), NOW - 29 * HOUR);
   const flagged = skillOf(e, NOW - 29 * HOUR);
   assert.deepEqual(flagged.usage, { asks: 3, calls: 0, unused: true });
   assert.match(markdownReport(e.refresh(NOW - 29 * HOUR)), /\*\*Downloaded but not called\.\*\* 3 asks/);
 
   // The first trace that shows the skill being called clears the flag.
   const slug = flagged.artifactPath.split('/')[2];
-  e.ingest('team', ask(13, NOW - 20 * HOUR, 'asha', 'claude-code', slug), [], NOW - 19 * HOUR);
+  e.ingest('team', ask(13, NOW - 20 * HOUR, 'asha', 'claude-code', slug), NOW - 19 * HOUR);
   assert.deepEqual(skillOf(e, NOW - 19 * HOUR).usage, { asks: 4, calls: 1, unused: false });
 });
 
@@ -64,7 +64,7 @@ test('agents whose traces do not record skill calls never count against a skill'
   e.downloaded([rec.id], NOW - 47 * HOUR);
   const evs: Ev[] = [];
   for (let i = 0; i < 5; i++) evs.push(...ask(20 + i, NOW - 40 * HOUR + i * HOUR, 'dana', 'codex'));
-  e.ingest('team', evs, [], NOW - 30 * HOUR);
+  e.ingest('team', evs, NOW - 30 * HOUR);
   assert.deepEqual(skillOf(e, NOW - 30 * HOUR).usage, { asks: 0, calls: 0, unused: false });
 });
 

@@ -180,12 +180,12 @@ const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 function fileRow(r) {
   const since = r.appliedAt ? new Date(r.appliedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '';
   const by = r.appliedBy ? ` by ${esc(r.appliedBy)}` : '';
-  const applied = `Applied ${since}${by}.`;
+  const applied = r.appliedVia === 'trace' ? `First called ${since}${by}.` : `Applied ${since}${by}.`;
   const m = (v) => `<b>${metric(r.metricName, v)}</b>`;
   // A same-period comparison group is the stronger evidence, so it is shown when there is one.
   const proof = !r.appliedAt ? '' : !r.afterN ? `<p class="proof">${applied} No matching runs since then yet.</p>`
-    : r.basis === 'control' ? `<p class="proof">${applied} In the same period, ${esc(r.metricName)} was ${m(r.after)} with it and ${m(r.control)} without it (${r.afterN} against ${plural(r.controlN, 'sample')}). Before it was applied: ${metric(r.metricName, r.baseline)}.</p>`
-    : `<p class="proof">${applied} Since then, ${esc(r.metricName)} went from ${m(r.baseline)} to ${m(r.after)} over ${plural(r.afterN, 'sample')}${r.status === 'applied' ? ', which is too few to call yet' : '. Nobody worked without it in that time, so this is before and after only'}.</p>`;
+    : r.basis === 'control' ? `<p class="proof">${applied} In the same period, ${esc(r.metricName)} was ${m(r.after)} for asks that called it and ${m(r.control)} for asks that did not (${r.afterN} against ${plural(r.controlN, 'sample')}). Before it was applied: ${metric(r.metricName, r.baseline)}.</p>`
+    : `<p class="proof">${applied} Since then, ${esc(r.metricName)} went from ${m(r.baseline)} to ${m(r.after)} over ${plural(r.afterN, 'sample')}${r.status === 'applied' ? ', which is too few to call yet' : '. There is no same-period comparison, so this is before and after only'}.</p>`;
   // Traces only: the file was downloaded, asks it is meant for kept coming, the skill never ran.
   const u = r.usage;
   const got = r.downloadedAt ? new Date(r.downloadedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '';
@@ -288,7 +288,7 @@ function connect(empty) {
     <ol class="steps">
       <li><h3>Send traces from each developer's machine</h3><p>Reads Claude Code, Codex and Cursor session logs and sends what is new. Keys and tokens are stripped first.</p><pre>contextops push --server ${here} --watch 30</pre></li>
       <li><h3>Put the generated files in the repo</h3><p>Run this inside the repo, or download them from Files.</p><pre>contextops pull --server ${here}</pre></li>
-      <li><h3>Commit them</h3><p>The next push reports the files as applied, and ContextOps starts measuring whether cost came down.</p><pre>git add CONTEXTOPS.md CONTEXTOPS-NOTES.md .claude/skills
+      <li><h3>Commit them</h3><p>ContextOps does not look inside the repo. Once a trace shows an agent calling a skill, it is marked applied and measured. A skill nobody calls is flagged.</p><pre>git add CONTEXTOPS.md CONTEXTOPS-NOTES.md .claude/skills
 git commit -m "Add ContextOps files"</pre></li>
     </ol>
     <p class="sub" style="margin-top:56px">Nothing to install on developer machines? Run <code>contextops env --server ${here}</code> for the telemetry settings for Claude Code and Codex.</p>

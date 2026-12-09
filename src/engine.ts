@@ -2,7 +2,7 @@ import path from 'node:path';
 import type { Config } from './config.js';
 import { Store } from './db.js';
 import { Prices } from './prices.js';
-import type { Ev, Rec, SeenArtifact } from './types.js';
+import type { Ev, Rec } from './types.js';
 import { analyze } from './analyze.js';
 import { markDownloaded, syncRecs } from './recs.js';
 import { buildState, type State } from './state.js';
@@ -28,7 +28,7 @@ export class Engine {
   }
 
   /** Accept events from any source. Bad rows are dropped, not trusted. */
-  ingest(dev: string, events: unknown[], artifacts: SeenArtifact[] = [], now = Date.now()): number {
+  ingest(dev: string, events: unknown[], now = Date.now()): number {
     const floor = now - this.cfg.retentionDays * DAY;
     const clean: Ev[] = [];
     for (const raw of events) {
@@ -45,9 +45,7 @@ export class Engine {
       });
     }
     const added = this.store.insertEvents(clean);
-    const seen = artifacts.filter((a) => a && typeof a.recId === 'string' && /^[a-f0-9]{12}$/.test(a.recId)).map((a) => ({ recId: a.recId, repo: s(a.repo, 200, 'unknown'), path: s(a.path, 300) }));
-    if (seen.length) this.store.markSeen(s(dev, 120, 'unknown'), seen, now);
-    if (added || seen.length) this.dirty = true;
+    if (added) this.dirty = true;
     return added;
   }
 

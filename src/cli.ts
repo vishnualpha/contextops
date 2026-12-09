@@ -4,7 +4,7 @@ import path from 'node:path';
 import { loadConfig } from './config.js';
 import { Engine } from './engine.js';
 import { createServer } from './server.js';
-import { collectLocal, pushEvents, scanArtifacts, whoAmI } from './collect/index.js';
+import { collectLocal, pushEvents, whoAmI } from './collect/index.js';
 import { repoOf } from './collect/common.js';
 import { markdownReport } from './report.js';
 import { seedDemo } from './demo.js';
@@ -90,13 +90,12 @@ async function collectOnce(engine: Engine | null): Promise<void> {
   const key = engine ? 'local' : server;
   const state = readState();
   const { events, files, counts } = collectLocal(dev, Date.now() - days * DAY, state[key] ?? {});
-  const artifacts = scanArtifacts();
-  const added = engine ? engine.ingest(dev, events, artifacts) : await pushEvents(server, cfg.token, dev, events, artifacts);
+  const added = engine ? engine.ingest(dev, events) : await pushEvents(server, cfg.token, dev, events);
   state[key] = { ...(state[key] ?? {}), ...files };
   fs.mkdirSync(cfg.dataDir, { recursive: true });
   fs.writeFileSync(stateFile, JSON.stringify(state));
   const parts = Object.entries(counts).filter(([, n]) => n).map(([k, n]) => `${k} ${n}`);
-  console.log(`${new Date().toISOString().slice(11, 19)} ${dev}: ${events.length} events read (${parts.join(', ') || 'nothing new'}), ${added} new${artifacts.length ? `, ${artifacts.length} applied ${artifacts.length === 1 ? 'fix' : 'fixes'} found in your repos` : ''}`);
+  console.log(`${new Date().toISOString().slice(11, 19)} ${dev}: ${events.length} events read (${parts.join(', ') || 'nothing new'}), ${added} new`);
 }
 
 async function main(): Promise<void> {

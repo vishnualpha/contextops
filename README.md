@@ -23,10 +23,11 @@ Across the team it finds patterns and turns each one into a file you can drop in
 | An agent retrying a call that already failed | A short "stop and change approach" note |
 | Small asks sent to an expensive model | A routing recommendation with the saving |
 
-Then it checks its own advice. When a generated file shows up in a developer's repo, the
-recommendation is marked applied for that developer. From then on ContextOps compares, over the
-same period, work done with the file against work done without it. If nobody is left without it,
-it falls back to before and after and says so.
+Then it checks its own advice, from traces alone. ContextOps never looks inside a repo. When a
+trace shows an agent calling a generated skill, the skill is marked applied. From then on, asks
+that called it are compared with matching asks in the same period that did not. Other files
+(the context file and the notes) are marked applied by hand on the dashboard and compared with
+before.
 
 It also watches what happens to a skill after it is downloaded. If asks the skill is meant for
 keep coming in and no trace shows the skill being called, the dashboard marks it "Downloaded but
@@ -106,8 +107,7 @@ you the two lines to add to `CLAUDE.md` or `AGENTS.md`.
 `pull` also fills in what each listed file is for. The server only knows which files agents keep
 opening. Inside your checkout, `pull` reads those files and adds one line each, taken from the
 file's opening comment and the things it defines. This happens on your machine; nothing it reads
-is sent anywhere. Files downloaded from the dashboard do not have these descriptions. Commit them. The next `push` from anyone
-with those files reports them, and the recommendation moves to "applied".
+is sent anywhere. Files downloaded from the dashboard do not have these descriptions. Commit them.
 
 ## Where traces come from
 
@@ -176,14 +176,15 @@ the Files tab and adjust it if unrelated asks are being merged.
   - recurring error or stuck agent: the model calls spent on the failed attempts;
   - routing: the price gap to the next model down, for asks with at most 3 tool calls, no shell
     commands, no errors and under 2,000 output tokens.
-- **Did the fix work.** Collectors report which developers have each file. After enough samples,
-  work done with the file is compared with work done without it in the same period, and the fix
-  is "working" if its number is at least 10% lower. That rules out "everything got cheaper that
-  week". When there is no one left without the file, the comparison is against the baseline
-  frozen at the moment it was applied, and the dashboard says it is before and after only.
+- **Did the fix work.** For a skill, traces show which asks called it. After enough samples,
+  asks that called it are compared with matching asks in the same period that did not, and the
+  fix is "working" if its number is at least 10% lower. That rules out "everything got cheaper
+  that week". When there is nothing to compare with in the same period, or the fix was marked
+  applied by hand, the comparison is against the baseline frozen at that moment, and the
+  dashboard says it is before and after only.
 
 Avoidable spend is an estimate meant to rank what to fix first. The comparison is measured, but
-it is not a randomised trial: developers who install a file early may differ from those who do not.
+it is not a randomised trial: asks where the agent reaches for a skill may differ from asks where it does not.
 
 ## Limits
 

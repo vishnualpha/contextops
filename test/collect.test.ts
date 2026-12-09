@@ -9,7 +9,6 @@ import '../src/db.js';
 import { claudeFiles, parseClaudeFile } from '../src/collect/claude.js';
 import { parseCodexFile } from '../src/collect/codex.js';
 import { parseCursorDb } from '../src/collect/cursor.js';
-import { scanArtifacts } from '../src/collect/index.js';
 import { scrub } from '../src/scrub.js';
 
 const fixtures = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'test', 'fixtures');
@@ -79,14 +78,4 @@ test('secrets are removed from text', () => {
   assert.ok(!scrub('curl -H "Authorization: Bearer abcdefghijklmnopqrstuvwxyz"')!.includes('abcdefghijkl'));
   assert.equal(scrub('postgres://app:hunter22@db/x'), 'postgres://app:[removed]@db/x');
   assert.equal(scrub('nothing secret here'), 'nothing secret here');
-});
-
-test('finds installed generated files by their marker', () => {
-  const root = tmp();
-  fs.mkdirSync(path.join(root, '.claude', 'skills', 'run-tests'), { recursive: true });
-  fs.writeFileSync(path.join(root, '.claude', 'skills', 'run-tests', 'SKILL.md'), '---\nname: x\n---\n<!-- contextops:rec=0123456789ab -->\n');
-  fs.writeFileSync(path.join(root, 'CONTEXTOPS.md'), '<!-- contextops:rec=aaaaaaaaaaaa -->\n# ctx');
-  fs.writeFileSync(path.join(root, 'CLAUDE.md'), 'no marker');
-  const found = scanArtifacts([{ name: 'shop-api', root }]).filter((a) => a.repo === 'shop-api');
-  assert.deepEqual(found.map((a) => a.recId).sort(), ['0123456789ab', 'aaaaaaaaaaaa']);
 });

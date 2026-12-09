@@ -36,7 +36,7 @@ export function markdownReport(s: State, limit = 25): string {
       r.summary,
       ...(r.appliedAt && r.after !== null && r.afterN
         ? ['', r.basis === 'control' && r.control != null
-          ? `Same period, ${r.metricName}: ${fmt(r.metricName, r.after)} with the fix, ${fmt(r.metricName, r.control)} without it. Before it was applied: ${fmt(r.metricName, r.baseline)}.`
+          ? `Same period, ${r.metricName}: ${fmt(r.metricName, r.after)} for asks that called the skill, ${fmt(r.metricName, r.control)} for asks that did not. Before it was applied: ${fmt(r.metricName, r.baseline)}.`
           : `Since it was applied: ${r.metricName} went from ${fmt(r.metricName, r.baseline)} to ${fmt(r.metricName, r.after)}. No comparison group yet, so this is before and after only.`]
         : []),
       ...(r.usage?.unused ? ['', `**Downloaded but not called.** ${r.usage.asks} asks this skill is meant for came in after it was downloaded, and none of them called it.`] : []),

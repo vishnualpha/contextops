@@ -1,6 +1,5 @@
 import type { Engine } from './engine.js';
 import type { Ev } from './types.js';
-import { setStatus } from './recs.js';
 import { DAY } from './util.js';
 
 /** Small deterministic random generator, so the demo looks the same every time. */
@@ -139,15 +138,14 @@ export function demoEvents(now: number): { before: Ev[]; after: Ev[]; cut: numbe
 
 /**
  * Load the demo week. It is replayed in two parts so one recommendation can be shown through its
- * whole life: found, applied three days ago, and verified against what happened since.
+ * whole life: found, called by an agent three days ago, and verified against what happened since.
  */
 export function seedDemo(engine: Engine, now = Date.now()): { events: number; applied: string } {
   const { before, after, cut } = demoEvents(now);
-  let added = engine.ingest('demo', before, [], cut);
+  let added = engine.ingest('demo', before, cut);
   const first = engine.refresh(cut);
   const skill = first.recs.find((r) => r.kind === 'skill' && r.repo === 'checkout-api');
-  if (skill) setStatus(engine.store, skill.id, 'applied', 'asha@example.com', cut);
-  added += engine.ingest('demo', after, [], now);
+  added += engine.ingest('demo', after, now);
   engine.markDirty();
   engine.refresh(now);
   return { events: added, applied: skill?.title ?? '' };

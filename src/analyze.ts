@@ -715,15 +715,21 @@ const SHOWS_SKILL_CALLS = new Set(['claude-code']);
  * For one skill: the asks it is meant for, and how many of them called it. Only looks at agents
  * whose traces show skill calls, so a quiet trace is never mistaken for an unused skill.
  */
+/** A trace shows this turn calling the skill: the Skill tool, or the ask typed as /name. */
+export function callsSkill(rec: Pick<Rec, 'repo' | 'data'>, t: Turn): boolean {
+  const slug = String(rec.data.slug ?? '');
+  if (!slug || !SHOWS_SKILL_CALLS.has(t.source) || (rec.repo !== '*' && t.repo !== rec.repo)) return false;
+  return t.prompt.startsWith('/' + slug) || t.tools.some((c) => c.tool === 'Skill' && c.target === slug);
+}
+
 export function skillUse(rec: Pick<Rec, 'repo' | 'data'>, turns: Turn[]): { asks: number; calls: number } {
   const core = new Set((rec.data.core as string[]) ?? []);
-  const slug = String(rec.data.slug ?? '');
   const vec = rec.data.vec as number[] | undefined;
   let asks = 0;
   let calls = 0;
   for (const t of turns) {
     if (!SHOWS_SKILL_CALLS.has(t.source) || (rec.repo !== '*' && t.repo !== rec.repo)) continue;
-    const called = t.prompt.startsWith('/' + slug) || t.tools.some((c) => c.tool === 'Skill' && c.target === slug);
+    const called = callsSkill(rec, t);
     if (!called && !(jaccard(t.tokens, core) >= SIM || (!!vec && cosine(t.vec, vec) >= EMBED_SIM))) continue;
     asks++;
     if (called) calls++;

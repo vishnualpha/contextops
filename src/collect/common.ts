@@ -115,10 +115,3 @@ export function shellCommand(argv: unknown[]): string {
   if (parts.length >= 3 && /(^|\/)(ba|z|k)?sh$/.test(parts[0]) && /^-[a-z]*c$/.test(parts[1])) return parts.slice(2).join(' ');
   return parts.join(' ');
 }
-
-/** Repo roots seen while parsing logs, so the collector can look for generated files in them. */
-export function knownRepos(): RepoInfo[] {
-  const byRoot = new Map<string, RepoInfo>();
-  for (const info of repoCache.values()) if (info.root && fs.existsSync(info.root)) byRoot.set(info.root, info);
-  return [...byRoot.values()];
-}

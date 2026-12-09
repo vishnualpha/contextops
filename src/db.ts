@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import type { Ev, Rec, SeenArtifact } from './types.js';
+import type { Ev, Rec } from './types.js';
 
 // node:sqlite ships with Node 22.5+ but still prints an "experimental" warning. Hide only that one.
 const emit = process.emitWarning;
@@ -31,10 +31,6 @@ export class Store {
       ) WITHOUT ROWID;
       CREATE INDEX IF NOT EXISTS events_ts ON events (ts);
       CREATE TABLE IF NOT EXISTS recs (id TEXT PRIMARY KEY, status TEXT NOT NULL, body TEXT NOT NULL) WITHOUT ROWID;
-      CREATE TABLE IF NOT EXISTS seen (
-        rec_id TEXT NOT NULL, dev TEXT NOT NULL, repo TEXT NOT NULL, path TEXT NOT NULL, ts INTEGER NOT NULL,
-        PRIMARY KEY (rec_id, dev)
-      ) WITHOUT ROWID;
       CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL) WITHOUT ROWID;
       CREATE TABLE IF NOT EXISTS vecs (h TEXT PRIMARY KEY, v BLOB NOT NULL) WITHOUT ROWID;
     `);
@@ -94,16 +90,6 @@ export class Store {
 
   saveRec(rec: Rec): void {
     this.db.prepare('INSERT INTO recs (id, status, body) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET status = excluded.status, body = excluded.body').run(rec.id, rec.status, JSON.stringify(rec));
-  }
-
-  /** Remember that a collector found a generated file inside a developer's repo. */
-  markSeen(dev: string, artifacts: SeenArtifact[], ts: number): void {
-    const stmt = this.db.prepare('INSERT OR IGNORE INTO seen (rec_id, dev, repo, path, ts) VALUES (?, ?, ?, ?, ?)');
-    for (const a of artifacts) stmt.run(a.recId, dev, a.repo, a.path, ts);
-  }
-
-  seen(): { recId: string; dev: string; ts: number }[] {
-    return (this.db.prepare('SELECT rec_id, dev, ts FROM seen ORDER BY ts').all() as any[]).map((r) => ({ recId: r.rec_id, dev: r.dev, ts: r.ts }));
   }
 
   /** Prompt embeddings, keyed by prompt text. */

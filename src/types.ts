@@ -29,17 +29,9 @@ export interface Ev {
   size?: number;
 }
 
-/** A file ContextOps generated that a collector found inside a developer's repo. */
-export interface SeenArtifact {
-  repo: string;
-  recId: string;
-  path: string;
-}
-
 export interface IngestBody {
   dev?: string;
   events: Ev[];
-  artifacts?: SeenArtifact[];
 }
 
 export type RecKind = 'skill' | 'context' | 'issue' | 'loop' | 'routing';
@@ -63,10 +55,12 @@ export interface Rec {
   lastSeen: number;
   appliedAt: number | null;
   appliedBy: string | null;
+  /** How we know: a trace showed the skill being called, or someone marked it by hand. */
+  appliedVia?: 'trace' | 'hand' | null;
   /** The measure for work done with the fix in place. */
   after: number | null;
   afterN: number | null;
-  /** The same measure, same period, for work done without the fix (developers who do not have the file). */
+  /** The same measure, same period, for work done without the fix (matching asks that did not call the skill). */
   control?: number | null;
   controlN?: number | null;
   /** What the verdict rests on: a same-period comparison group, or only before and after. */
