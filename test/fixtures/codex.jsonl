@@ -1,0 +1,12 @@
+{"timestamp":"2026-12-08T11:00:00.000Z","type":"session_meta","payload":{"id":"cx-1","cwd":"/nonexistent/web-app"}}
+{"timestamp":"2026-12-08T11:00:01.000Z","type":"turn_context","payload":{"cwd":"/nonexistent/web-app","model":"gpt-5-codex"}}
+{"timestamp":"2026-12-08T11:00:02.000Z","type":"event_msg","payload":{"type":"user_message","message":"add a healthcheck endpoint"}}
+{"timestamp":"2026-12-08T11:00:03.000Z","type":"response_item","payload":{"type":"function_call","name":"shell","arguments":"{\"command\":[\"bash\",\"-lc\",\"cat app/api/README.md\"]}","call_id":"c1"}}
+{"timestamp":"2026-12-08T11:00:04.000Z","type":"response_item","payload":{"type":"function_call_output","call_id":"c1","output":"{\"output\":\"# API\",\"metadata\":{\"exit_code\":0}}"}}
+{"timestamp":"2026-12-08T11:00:05.000Z","type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"total_tokens":1500},"last_token_usage":{"input_tokens":1200,"cached_input_tokens":1000,"output_tokens":300}}}}
+{"timestamp":"2026-12-08T11:00:05.500Z","type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"total_tokens":1500},"last_token_usage":{"input_tokens":1200,"cached_input_tokens":1000,"output_tokens":300}}}}
+{"timestamp":"2026-12-08T11:00:06.000Z","type":"response_item","payload":{"type":"function_call","name":"shell","arguments":"{\"command\":[\"bash\",\"-lc\",\"pnpm test\"]}","call_id":"c2"}}
+{"timestamp":"2026-12-08T11:00:08.000Z","type":"response_item","payload":{"type":"function_call_output","call_id":"c2","output":"{\"output\":\"ERR_PNPM_NO_SCRIPT Missing script: test\",\"metadata\":{\"exit_code\":1}}"}}
+{"timestamp":"2026-12-08T11:00:09.000Z","type":"response_item","payload":{"type":"custom_tool_call","name":"apply_patch","input":"*** Begin Patch\n*** Add File: app/api/health/route.ts\n+export const GET = () => new Response('ok')\n*** End Patch","call_id":"c3"}}
+{"timestamp":"2026-12-08T11:00:10.000Z","type":"response_item","payload":{"type":"custom_tool_call_output","call_id":"c3","output":"Success"}}
+{"timestamp":"2026-12-08T11:00:11.000Z","type":"event_msg","payload":{"type":"agent_message","message":"Added the endpoint."}}
