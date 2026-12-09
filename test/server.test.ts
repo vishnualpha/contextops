@@ -118,7 +118,7 @@ test('with an LLM configured, generated files are rewritten; a rewrite that lose
     });
   });
   const llmUrl = await listen(llm);
-  const engine = new Engine(loadConfig({ dataDir: dir(), token: '', llm: { baseUrl: llmUrl + '/v1', apiKey: 'k', model: 'm' } }), ':memory:');
+  const engine = new Engine(loadConfig({ dataDir: dir(), token: '', llm: { baseUrl: llmUrl + '/v1', apiKey: 'k', model: 'm', embedModel: '' } }), ':memory:');
   try {
     const { before, after } = demoEvents(Date.now());
     engine.ingest('demo', [...before, ...after]);

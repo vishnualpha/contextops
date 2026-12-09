@@ -84,12 +84,7 @@ export function createServer(engine: Engine): http.Server {
     // Analysis runs on its own shortly after traces arrive: nobody has to ask for it.
     if (polishTimer) clearTimeout(polishTimer);
     polishTimer = setTimeout(() => {
-      try {
-        engine.refresh();
-        void engine.polishSome().catch(() => undefined);
-      } catch (err) {
-        console.error('analysis failed:', err);
-      }
+      engine.background().catch((err) => console.error('analysis failed:', err));
     }, 2000);
     polishTimer.unref();
   };

@@ -36,6 +36,7 @@ export class Store {
         PRIMARY KEY (rec_id, dev)
       ) WITHOUT ROWID;
       CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL) WITHOUT ROWID;
+      CREATE TABLE IF NOT EXISTS vecs (h TEXT PRIMARY KEY, v BLOB NOT NULL) WITHOUT ROWID;
     `);
   }
 
@@ -103,6 +104,27 @@ export class Store {
 
   seen(): { recId: string; dev: string; ts: number }[] {
     return (this.db.prepare('SELECT rec_id, dev, ts FROM seen ORDER BY ts').all() as any[]).map((r) => ({ recId: r.rec_id, dev: r.dev, ts: r.ts }));
+  }
+
+  /** Prompt embeddings, keyed by prompt text. */
+  vectors(): Map<string, Float32Array> {
+    const out = new Map<string, Float32Array>();
+    for (const r of this.db.prepare('SELECT h, v FROM vecs').all() as any[]) {
+      const b = r.v as Uint8Array;
+      out.set(r.h, new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)));
+    }
+    return out;
+  }
+
+  saveVectors(items: [string, Float32Array][]): void {
+    const stmt = this.db.prepare('INSERT OR REPLACE INTO vecs (h, v) VALUES (?, ?)');
+    for (const [h, v] of items) stmt.run(h, new Uint8Array(v.buffer, v.byteOffset, v.byteLength));
+  }
+
+  /** Forget embeddings of prompts whose traces have expired. */
+  keepVectors(keep: Set<string>): void {
+    const stmt = this.db.prepare('DELETE FROM vecs WHERE h = ?');
+    for (const r of this.db.prepare('SELECT h FROM vecs').all() as any[]) if (!keep.has(r.h)) stmt.run(r.h);
   }
 
   meta(k: string): string | null {

@@ -23,9 +23,10 @@ Across the team it finds patterns and turns each one into a file you can drop in
 | An agent retrying a call that already failed | A short "stop and change approach" note |
 | Small asks sent to an expensive model | A routing recommendation with the saving |
 
-Then it checks its own advice. When a generated file shows up in a repo, the recommendation is
-marked applied, and the number it was meant to move is measured again on what happened since.
-The dashboard shows before and after.
+Then it checks its own advice. When a generated file shows up in a developer's repo, the
+recommendation is marked applied for that developer. From then on ContextOps compares, over the
+same period, work done with the file against work done without it. If nobody is left without it,
+it falls back to before and after and says so.
 
 Traces are deleted after 7 days. Recommendations and their before and after numbers are kept.
 
@@ -95,7 +96,12 @@ contextops pull --server http://your-server:4319 --token pick-a-team-token
 ```
 
 It writes `CONTEXTOPS.md`, `CONTEXTOPS-NOTES.md` and `.claude/skills/<name>/SKILL.md`, and tells
-you the two lines to add to `CLAUDE.md` or `AGENTS.md`. Commit them. The next `push` from anyone
+you the two lines to add to `CLAUDE.md` or `AGENTS.md`.
+
+`pull` also fills in what each listed file is for. The server only knows which files agents keep
+opening. Inside your checkout, `pull` reads those files and adds one line each, taken from the
+file's opening comment and the things it defines. This happens on your machine; nothing it reads
+is sent anywhere. Files downloaded from the dashboard do not have these descriptions. Commit them. The next `push` from anyone
 with those files reports them, and the recommendation moves to "applied".
 
 ## Where traces come from
@@ -137,6 +143,20 @@ export CONTEXTOPS_LLM_API_KEY=...
 The LLM only rewrites; it is told not to add facts, and a rewrite that drops the tracking marker
 is thrown away. Each file is sent once, and again only if the underlying facts change.
 
+### Grouping asks by meaning
+
+By default, prompts are grouped by the words they share, with common synonyms folded together
+("fix", "repair" and "resolve" count as one word). That misses asks worded completely differently.
+Add an embedding model on the same endpoint and they are grouped by meaning as well:
+
+```bash
+export CONTEXTOPS_EMBED_MODEL=your-embedding-model
+export CONTEXTOPS_EMBED_THRESHOLD=0.72   # optional; similarity needed to count as the same ask
+```
+
+Each prompt is embedded once. The right threshold depends on the model, so check the groups on
+the Files tab and adjust it if unrelated asks are being merged.
+
 ## How the numbers are worked out
 
 - **Cost.** What the source reports, when it reports cost. Otherwise tokens times price. Built-in
@@ -146,23 +166,28 @@ is thrown away. Each file is sent once, and again only if the underlying facts c
 - **Task.** A run of prompts in one session with no break longer than 30 minutes.
 - **Avoidable spend.** Per task, the one largest saving, never a sum of overlapping ones:
   - repeated ask: the run's cost minus what the cheapest quarter of runs of that ask cost;
-  - repo context: half of what was spent before the first edit (the half is an assumption);
+  - repo context: of what a task spent before its first edit, the share that went on re-opening
+    files most sessions in that repo open anyway (measured from the tool calls);
   - recurring error or stuck agent: the model calls spent on the failed attempts;
   - routing: the price gap to the next model down, for asks with at most 3 tool calls, no shell
     commands, no errors and under 2,000 output tokens.
-- **Did the fix work.** The baseline is frozen when a fix is applied. After enough new samples,
-  the fix is "working" if the number dropped by at least 10%.
+- **Did the fix work.** Collectors report which developers have each file. After enough samples,
+  work done with the file is compared with work done without it in the same period, and the fix
+  is "working" if its number is at least 10% lower. That rules out "everything got cheaper that
+  week". When there is no one left without the file, the comparison is against the baseline
+  frozen at the moment it was applied, and the dashboard says it is before and after only.
 
-These are estimates meant to rank what to fix first. The before and after numbers are measured.
+Avoidable spend is an estimate meant to rank what to fix first. The comparison is measured, but
+it is not a randomised trial: developers who install a file early may differ from those who do not.
 
 ## Limits
 
 - A pattern must show up three times, in at least two sessions, before it is listed.
-- Prompts are grouped by shared words, not meaning. Two differently worded asks for the same
-  thing can end up in separate groups.
+- Without an embedding model, prompts are grouped by shared words and synonyms. Two asks with no
+  words in common end up in separate groups.
 - Only asks that start a task become skills. Repeated follow-ups inside a task are not packaged.
-- The context file lists which files matter and the last answer to repeated questions. It does
-  not read your source code, so it cannot summarise what a file does.
+- File descriptions in the context file come from each file's opening comment and declarations.
+  A file with neither gets no description.
 - With 7 days of traces, a pattern that happens monthly will not be seen.
 
 ## Configuration
@@ -175,6 +200,26 @@ These are estimates meant to rank what to fix first. The before and after number
 | `CONTEXTOPS_RETENTION_DAYS` | `7` | How long traces are kept |
 | `CONTEXTOPS_SERVER` | none | Default `--server` for `push`, `pull`, `report` |
 | `CONTEXTOPS_DEV` | git `user.email` | Developer name used by `push` |
+| `CONTEXTOPS_EMBED_MODEL` | none | Embedding model, for grouping asks by meaning |
+| `CONTEXTOPS_HIDE_ALPHA` | none | Set to `1` to hide the notes about Alpha |
+
+## ContextOps and Alpha
+
+ContextOps is deliberately small. It reads traces, points at what to change, and hands you files.
+It stops at three places, and the dashboard says so with your own numbers:
+
+- **You apply everything by hand.** Each file is copied into each repo, every developer keeps
+  their own copy, and nothing keeps those copies current.
+- **It forgets after 7 days.** A pattern that shows up once a month is never seen.
+- **It recommends, it does not act.** Someone still has to make each change.
+
+[Alpha](https://thealpha.ai) is the agent operating layer from the team behind ContextOps, and it
+picks up where this stops. It holds skills, context and memory in one place for every agent,
+keeps the history, learns from every run on its own, and can tune a cheaper model on your traces.
+Whatever it builds for you stays yours to take with you.
+
+ContextOps stays open source and useful on its own. Set `CONTEXTOPS_HIDE_ALPHA=1` to remove the
+notes about Alpha from the dashboard and report.
 
 ## Development
 

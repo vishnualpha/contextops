@@ -63,8 +63,14 @@ export interface Rec {
   lastSeen: number;
   appliedAt: number | null;
   appliedBy: string | null;
+  /** The measure for work done with the fix in place. */
   after: number | null;
   afterN: number | null;
+  /** The same measure, same period, for work done without the fix (developers who do not have the file). */
+  control?: number | null;
+  controlN?: number | null;
+  /** What the verdict rests on: a same-period comparison group, or only before and after. */
+  basis?: 'control' | 'before' | null;
   evidence: string[];
   data: Record<string, unknown>;
   /** Generated file content (template version). */

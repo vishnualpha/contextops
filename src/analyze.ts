@@ -1,7 +1,7 @@
 import type { Ev, Rec, RecKind } from './types.js';
 import type { Prices } from './prices.js';
 import { isEdit, isRead } from './collect/common.js';
-import { avg, clip, countBy, hash, quantile, sum, top, usd } from './util.js';
+import { avg, clip, countBy, hash, sum, top, usd } from './util.js';
 
 /* ---------------------------------------------------------------- turns and tasks */
 
@@ -32,6 +32,9 @@ export interface Turn {
   errors: number;
   model: string;
   tokens: string[];
+  /** Key of the prompt text, used to look up its embedding when one exists. */
+  ph: string;
+  vec?: Float32Array;
 }
 
 /** A run of prompts in one session with no long break: what the developer was trying to get done. */
@@ -50,20 +53,40 @@ export interface Task {
   edited: boolean;
   /** Spend before the first edit: the agent finding its way around. */
   orient: number;
+  firstEdit: number;
+  /** The part of that spend that went on opening files most sessions in the repo open anyway. */
+  orientHot: number;
   hint: string;
   hintSaving: number;
   hintRec: string;
 }
 
 const TASK_GAP_MS = 30 * 60_000;
-/** Share of "finding its way around" spend a good context file is assumed to remove. An estimate. */
-export const ORIENT_FACTOR = 0.5;
 
 const STOP = new Set(
   `a an the and or but if then so to of in on at for with from by as is are was were be been it its this that these those i you we they he she my your our me us can could would should will shall may might must do does did done have has had not no yes please just also now let lets make sure need want like get got use using there here about into out up down over again more some any all each other than too very okay ok thanks thank hey hi claude codex cursor help try tell give show see look take one new`.split(/\s+/),
 );
 
 const stem = (w: string): string => (w.length > 4 ? w.replace(/(ing|ed|es|s)$/, '') : w);
+
+/** Different words developers use for the same request. The first word of each group stands for all of them. */
+const SYNONYMS: Record<string, string> = {};
+for (const group of [
+  'fix repair resolve solve correct patch',
+  'add create implement build write introduce',
+  'test spec',
+  'run execute launch rerun',
+  'explain describe clarify',
+  'update change modify edit adjust tweak',
+  'remove delete drop',
+  'refactor cleanup simplify restructure tidy',
+  'fail failure broken break red',
+  'docs documentation readme',
+  'upgrade bump',
+]) {
+  const [head, ...rest] = group.split(' ').map(stem);
+  for (const w of [head, ...rest]) SYNONYMS[w] = head;
+}
 
 /** Reduce a prompt to the handful of words that say what is being asked. */
 export function tokenize(text: string, originals?: Map<string, Map<string, number>>): string[] {
@@ -76,7 +99,7 @@ export function tokenize(text: string, originals?: Map<string, Map<string, numbe
   const out: string[] = [];
   for (const w of cleaned.split(/[^a-z]+/)) {
     if (w.length < 3 || STOP.has(w)) continue;
-    const s = stem(w);
+    const s = SYNONYMS[stem(w)] ?? stem(w);
     if (originals) {
       const m = originals.get(s) ?? new Map<string, number>();
       m.set(w, (m.get(w) ?? 0) + 1);
@@ -87,6 +110,9 @@ export function tokenize(text: string, originals?: Map<string, Map<string, numbe
   }
   return out;
 }
+
+/** Stable key for a prompt's text. */
+export const promptKey = (prompt: string): string => hash(prompt.slice(0, 400).toLowerCase().replace(/\s+/g, ' ').trim(), 16);
 
 export function buildTurns(events: Ev[], prices: Prices, originals?: Map<string, Map<string, number>>): Turn[] {
   const groups = new Map<string, Ev[]>();
@@ -104,6 +130,7 @@ export function buildTurns(events: Ev[], prices: Prices, originals?: Map<string,
       const t: Turn = {
         id: hash(e.uid), dev: e.dev, session: e.session, repo: e.repo, source: e.source, start: e.ts, end: e.ts,
         hasPrompt, prompt, answer: '', cost: 0, outTok: 0, llm: [], tools: [], errors: 0, model: '', tokens: tokenize(prompt, originals),
+        ph: prompt.trim() ? promptKey(prompt) : '',
       };
       modelCost = new Map();
       turns.push(t);
@@ -146,7 +173,7 @@ export function buildTasks(turns: Turn[]): Task[] {
     if (!same || !cur) {
       cur = {
         id: t.id, dev: t.dev, repo: t.repo, session: t.session, source: t.source, start: t.start, end: t.end,
-        title: '', turns: [], prompts: 0, cost: 0, edited: false, orient: 0, hint: '', hintSaving: 0, hintRec: '',
+        title: '', turns: [], prompts: 0, cost: 0, edited: false, orient: 0, firstEdit: Infinity, orientHot: 0, hint: '', hintSaving: 0, hintRec: '',
       };
       tasks.push(cur);
     }
@@ -161,6 +188,7 @@ export function buildTasks(turns: Turn[]): Task[] {
     task.title = first ? clip(first.prompt.split('\n').find((l) => l.trim()) ?? '', 90) : '(prompt text not shared)';
     const firstEdit = Math.min(...task.turns.flatMap((t) => t.tools.filter((c) => isEdit(c.tool)).map((c) => c.ts)), Infinity);
     task.edited = isFinite(firstEdit);
+    task.firstEdit = firstEdit;
     if (task.edited) task.orient = sum(task.turns.flatMap((t) => t.llm.filter((l) => l.ts < firstEdit).map((l) => l.cost)));
   }
   return tasks;
@@ -212,6 +240,9 @@ const jaccard = (a: string[], b: Set<string>): number => {
   return inter < 2 ? 0 : inter / Math.min(a.length, b.size);
 };
 
+/** What the cheapest quarter of runs cost on average: the level a shared skill aims every run at. */
+const bestQuarter = (costs: number[]): number => avg([...costs].sort((x, y) => x - y).slice(0, Math.max(1, Math.ceil(costs.length / 4))));
+
 const code = (s: string): string => '`' + s.replace(/`/g, "'") + '`';
 const day = (ts: number): string => new Date(ts).toISOString().slice(5, 10);
 const people = (n: number): string => `${n} developer${n === 1 ? '' : 's'}`;
@@ -237,29 +268,55 @@ interface Cluster {
   members: Turn[];
   freq: Map<string, number>;
   core: Set<string>;
+  /** Sum of member embeddings, when embeddings are available. */
+  vec?: Float32Array;
 }
 
 const SIM = 0.6;
+/** Cosine similarity at which two prompts count as the same ask. Depends on the embedding model. */
+export const EMBED_SIM = Number(process.env.CONTEXTOPS_EMBED_THRESHOLD) || 0.72;
 
+export function cosine(a: ArrayLike<number> | undefined, b: ArrayLike<number> | undefined): number {
+  if (!a || !b || a.length !== b.length) return 0;
+  let dot = 0, na = 0, nb = 0;
+  for (let i = 0; i < a.length; i++) {
+    dot += a[i] * b[i];
+    na += a[i] * a[i];
+    nb += b[i] * b[i];
+  }
+  return na && nb ? dot / Math.sqrt(na * nb) : 0;
+}
+
+/**
+ * Group prompts that ask for the same thing. Shared words always work. When prompt embeddings
+ * are available they are used as well, so differently worded asks land in the same group.
+ */
 function clusterPrompts(turns: Turn[]): Cluster[] {
   const clusters: Cluster[] = [];
   for (const t of turns) {
     if (t.tokens.length < 2) continue;
     let best: Cluster | null = null;
-    let bestSim = SIM;
+    let bestScore = 0;
     for (const c of clusters) {
-      const s = jaccard(t.tokens, c.core);
-      if (s >= bestSim) {
+      const words = jaccard(t.tokens, c.core);
+      const meaning = cosine(t.vec, c.vec);
+      if (words < SIM && meaning < EMBED_SIM) continue;
+      const score = Math.max(words, meaning);
+      if (score > bestScore) {
         best = c;
-        bestSim = s;
+        bestScore = score;
       }
     }
     if (!best) {
-      clusters.push({ members: [t], freq: new Map(t.tokens.map((k) => [k, 1])), core: new Set(t.tokens) });
+      clusters.push({ members: [t], freq: new Map(t.tokens.map((k) => [k, 1])), core: new Set(t.tokens), vec: t.vec ? Float32Array.from(t.vec) : undefined });
       continue;
     }
     best.members.push(t);
     for (const k of t.tokens) best.freq.set(k, (best.freq.get(k) ?? 0) + 1);
+    if (t.vec) {
+      if (!best.vec) best.vec = Float32Array.from(t.vec);
+      else if (best.vec.length === t.vec.length) for (let i = 0; i < t.vec.length; i++) best.vec[i] += t.vec[i];
+    }
     // Words most members share. A strict majority, so one member's own nouns do not narrow the group.
     const core = [...best.freq].filter(([, n]) => n > best!.members.length / 2).map(([k]) => k);
     best.core = new Set(core.length ? core : best.members[0].tokens);
@@ -318,7 +375,7 @@ function skillDraft(c: Cluster, originals: Map<string, Map<string, number>>, day
   const id = hash(`skill|${repo}|${key}`);
   const slug = slugOf(c, originals);
   const costs = c.members.map((m) => m.cost);
-  const target = quantile(costs, 0.25);
+  const target = bestQuarter(costs);
   const devs = new Set(c.members.map((m) => m.dev)).size;
   const rep = representative(c);
   const withTools = c.members.filter((m) => m.tools.length);
@@ -359,7 +416,7 @@ function skillDraft(c: Cluster, originals: Map<string, Map<string, number>>, day
     saving: sum(costs.map((x) => Math.max(0, x - target))),
     metricName: 'average cost per run',
     evidence: c.members.slice(-5).map((m) => `${m.dev} · ${day(m.start)} · ${usd(m.cost)} · "${clip(m.prompt, 80)}"`),
-    data: { core: [...c.core], slug },
+    data: { core: [...c.core], slug, ...(c.vec ? { vec: Array.from(c.vec, (x) => Math.round((x / c.members.length) * 1e4) / 1e4) } : {}) },
     artifact: md,
     artifactPath: `.claude/skills/${slug}/SKILL.md`,
   };
@@ -515,6 +572,37 @@ function routingDrafts(turns: Turn[], prices: Prices): Draft[] {
   return drafts;
 }
 
+type ReadStat = { sessions: Set<string>; devs: Set<string> };
+
+/** Files most sessions in a repo open: read in 3 or more sessions, or by 2 or more developers. */
+function hotFiles(mine: Turn[]): [string, ReadStat][] {
+  const reads = new Map<string, ReadStat>();
+  for (const t of mine) {
+    for (const c of t.tools) {
+      if (!isRead(c.tool) || !c.target || !c.ok) continue;
+      const r = reads.get(c.target) ?? reads.set(c.target, { sessions: new Set(), devs: new Set() }).get(c.target)!;
+      r.sessions.add(t.session);
+      r.devs.add(t.dev);
+    }
+  }
+  return [...reads].filter(([, r]) => r.sessions.size >= 3 || (r.sessions.size >= 2 && r.devs.size >= 2)).sort((a, b) => b[1].sessions.size - a[1].sessions.size).slice(0, 12);
+}
+
+/**
+ * How much of each task's pre-edit spend went on re-opening those files: the share of pre-edit
+ * tool calls that were reads of a hot file, times the pre-edit spend. Measured, not assumed.
+ */
+function measureReExploring(turns: Turn[], tasks: Task[]): void {
+  const hot = new Map<string, Set<string>>();
+  for (const repo of new Set(turns.map((t) => t.repo))) hot.set(repo, new Set(hotFiles(turns.filter((t) => t.repo === repo)).map(([f]) => f)));
+  for (const task of tasks) {
+    if (!task.edited || !task.orient) continue;
+    const before = task.turns.flatMap((t) => t.tools.filter((c) => c.ts < task.firstEdit));
+    const again = before.filter((c) => isRead(c.tool) && hot.get(task.repo)?.has(c.target));
+    task.orientHot = before.length ? task.orient * (again.length / before.length) : 0;
+  }
+}
+
 function contextDrafts(turns: Turn[], tasks: Task[], issues: Draft[], questions: Cluster[], skills: Draft[], days: number): Draft[] {
   const drafts: Draft[] = [];
   const repos = new Set(turns.map((t) => t.repo));
@@ -524,24 +612,18 @@ function contextDrafts(turns: Turn[], tasks: Task[], issues: Draft[], questions:
     const sessions = new Set(mine.map((t) => t.session));
     const devs = new Set(mine.map((t) => t.dev));
 
-    const reads = new Map<string, { sessions: Set<string>; devs: Set<string> }>();
     const cmds = new Map<string, { ok: number; fail: number }>();
     for (const t of mine) {
       for (const c of t.tools) {
-        if (isRead(c.tool) && c.target && c.ok) {
-          const r = reads.get(c.target) ?? reads.set(c.target, { sessions: new Set(), devs: new Set() }).get(c.target)!;
-          r.sessions.add(t.session);
-          r.devs.add(t.dev);
-        } else if (c.tool === 'Bash') {
-          const k = normCmd(c.target);
-          if (!k || TRIVIAL_CMD.test(k)) continue;
-          const r = cmds.get(k) ?? cmds.set(k, { ok: 0, fail: 0 }).get(k)!;
-          if (c.ok) r.ok++;
-          else r.fail++;
-        }
+        if (c.tool !== 'Bash') continue;
+        const k = normCmd(c.target);
+        if (!k || TRIVIAL_CMD.test(k)) continue;
+        const r = cmds.get(k) ?? cmds.set(k, { ok: 0, fail: 0 }).get(k)!;
+        if (c.ok) r.ok++;
+        else r.fail++;
       }
     }
-    const hot = [...reads].filter(([, r]) => r.sessions.size >= 3 || (r.sessions.size >= 2 && r.devs.size >= 2)).sort((a, b) => b[1].sessions.size - a[1].sessions.size).slice(0, 12);
+    const hot = hotFiles(mine);
     const used = [...cmds].filter(([, r]) => r.ok + r.fail >= 3).sort((a, b) => b[1].ok + b[1].fail - (a[1].ok + a[1].fail)).slice(0, 8);
     const pitfalls = issues.filter((d) => d.repo === repo);
     const faq = questions.filter((c) => scopeOf(c.members) === repo);
@@ -550,6 +632,7 @@ function contextDrafts(turns: Turn[], tasks: Task[], issues: Draft[], questions:
 
     const edited = tasks.filter((t) => t.repo === repo && t.edited);
     const orient = sum(edited.map((t) => t.orient));
+    const again = sum(edited.map((t) => t.orientHot));
     const id = hash(`context|${repo}`);
     const md = [
       `<!-- contextops:rec=${id} -->`,
@@ -576,8 +659,8 @@ function contextDrafts(turns: Turn[], tasks: Task[], issues: Draft[], questions:
     drafts.push({
       id, kind: 'context', repo, key: 'context',
       title: `Repo context file for ${repo}`,
-      summary: `${hot.length} files are re-read across sessions${faq.length ? `, ${faq.length} question${faq.length === 1 ? ' keeps' : 's keep'} coming back` : ''}. Agents spent ${usd(orient)} finding their way around before the first edit; a context file is estimated to remove about half of that.`,
-      saving: orient * ORIENT_FACTOR,
+      summary: `${hot.length} files are re-read across sessions${faq.length ? `, ${faq.length} question${faq.length === 1 ? ' keeps' : 's keep'} coming back` : ''}. Agents spent ${usd(orient)} finding their way around before the first edit, and ${usd(again)} of that went on opening those same files again. That part is what a context file replaces.`,
+      saving: again,
       metricName: 'average spend before the first edit',
       evidence: hot.slice(0, 5).map(([f, r]) => `${code(f)} · ${r.sessions.size} sessions · ${people(r.devs.size)}`),
       data: {},
@@ -603,7 +686,8 @@ export function measure(rec: Pick<Rec, 'kind' | 'repo' | 'data'>, turns: Turn[],
     case 'skill': {
       const core = new Set((rec.data.core as string[]) ?? []);
       const slug = String(rec.data.slug ?? '');
-      const hits = inRepo.filter((t) => jaccard(t.tokens, core) >= SIM || t.prompt.startsWith('/' + slug) || t.tools.some((c) => c.tool === 'Skill' && c.target === slug));
+      const vec = rec.data.vec as number[] | undefined;
+      const hits = inRepo.filter((t) => jaccard(t.tokens, core) >= SIM || (!!vec && cosine(t.vec, vec) >= EMBED_SIM) || t.prompt.startsWith('/' + slug) || t.tools.some((c) => c.tool === 'Skill' && c.target === slug));
       return { value: avg(hits.map((t) => t.cost)), n: hits.length };
     }
     case 'issue': {
@@ -632,10 +716,12 @@ export interface Analysis {
   drafts: Draft[];
 }
 
-export function analyze(events: Ev[], prices: Prices, days: number): Analysis {
+export function analyze(events: Ev[], prices: Prices, days: number, vectors?: Map<string, Float32Array>): Analysis {
   const originals = new Map<string, Map<string, number>>();
   const turns = buildTurns(events, prices, originals);
+  if (vectors?.size) for (const t of turns) if (t.ph) t.vec = vectors.get(t.ph);
   const tasks = buildTasks(turns);
+  measureReExploring(turns, tasks);
 
   const clusters = clusterPrompts([...turns].sort((a, b) => a.start - b.start));
   const questions = clusters.filter(isQuestion);
@@ -653,7 +739,7 @@ export function analyze(events: Ev[], prices: Prices, days: number): Analysis {
   // For each task, the single biggest thing that would have made it cheaper.
   const skillOf = new Map<string, { d: Draft; target: number }>();
   repeated.forEach((c, i) => {
-    const target = quantile(c.members.map((m) => m.cost), 0.25);
+    const target = bestQuarter(c.members.map((m) => m.cost));
     for (const m of c.members) skillOf.set(m.id, { d: skills[i], target });
   });
   const issueWaste = new Map<string, { d: Draft; waste: number }>();
@@ -683,7 +769,7 @@ export function analyze(events: Ev[], prices: Prices, days: number): Analysis {
       if (r) options.push([t.cost * (1 - (prices.cheaper(t.model)?.ratio ?? 1)), `Small ask: a ${r.data.cheaper}-class model would do`, r.id]);
     }
     const ctx = contextOf.get(task.repo);
-    if (ctx && task.orient > 0) options.push([task.orient * ORIENT_FACTOR, `Start from the repo context file: ${usd(task.orient)} went on exploring before the first edit`, ctx.id]);
+    if (ctx && task.orientHot > 0) options.push([task.orientHot, `Start from the repo context file: ${usd(task.orientHot)} went on re-opening files every session reads`, ctx.id]);
     // Several small asks in one task add up; merge routing options into one line.
     const routes = options.filter((o) => o[1].startsWith('Small ask'));
     if (routes.length > 1) {

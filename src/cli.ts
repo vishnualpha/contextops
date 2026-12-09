@@ -10,6 +10,7 @@ import { markdownReport } from './report.js';
 import { seedDemo } from './demo.js';
 import { pricesFromModelsDev } from './prices.js';
 import { filesForRepo } from './bundle.js';
+import { enrichContext } from './describe.js';
 import { DAY, usd } from './util.js';
 
 const HELP = `contextops - team context for coding agents
@@ -112,8 +113,7 @@ async function main(): Promise<void> {
         try {
           if (opt.collect) await collectOnce(engine);
           engine.markDirty();
-          engine.refresh();
-          await engine.polishSome();
+          await engine.background();
         } catch (err) {
           console.error('background pass failed:', (err as Error).message);
         }
@@ -154,6 +154,15 @@ async function main(): Promise<void> {
         return;
       }
       const root = info.root || process.cwd();
+      // The server knows which files agents keep opening, not what is in them. Here, inside the
+      // checkout, we can say what each one is for. Nothing read here is sent anywhere.
+      let described = 0;
+      out = out.map(([rel, content]) => {
+        if (rel !== 'CONTEXTOPS.md') return [rel, content];
+        const r = enrichContext(content, root);
+        described = r.described;
+        return [rel, r.text];
+      });
       for (const [rel, content] of out) {
         const target = path.join(root, rel);
         if (opt['dry-run']) {
@@ -162,7 +171,7 @@ async function main(): Promise<void> {
         }
         fs.mkdirSync(path.dirname(target), { recursive: true });
         fs.writeFileSync(target, content);
-        console.log(`wrote ${rel}`);
+        console.log(`wrote ${rel}${rel === 'CONTEXTOPS.md' && described ? ` (described ${described} files from this checkout)` : ''}`);
       }
       if (!opt['dry-run']) {
         console.log('\nPoint your agent at them once. Add these lines to CLAUDE.md (Claude Code) or AGENTS.md (Codex, Cursor):');

@@ -44,4 +44,19 @@ export async function polish(cfg: LlmConfig, rec: Rec): Promise<string | null> {
   return text;
 }
 
+/** Embed a batch of texts with an OpenAI-compatible /embeddings endpoint. Order is preserved. */
+export async function embed(cfg: LlmConfig, texts: string[], timeoutMs = 60_000): Promise<Float32Array[]> {
+  const res = await fetch(`${cfg.baseUrl}/embeddings`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', ...(cfg.apiKey ? { authorization: `Bearer ${cfg.apiKey}` } : {}) },
+    body: JSON.stringify({ model: cfg.embedModel, input: texts }),
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+  if (!res.ok) throw new Error(`Embeddings ${res.status}: ${(await res.text()).slice(0, 200)}`);
+  const j: any = await res.json();
+  const rows: any[] = Array.isArray(j?.data) ? [...j.data].sort((a, b) => (a.index ?? 0) - (b.index ?? 0)) : [];
+  if (rows.length !== texts.length || rows.some((r) => !Array.isArray(r.embedding) || !r.embedding.length)) throw new Error('Embeddings endpoint returned an unexpected shape');
+  return rows.map((r) => Float32Array.from(r.embedding));
+}
+
 export const needsPolish = (rec: Rec): boolean => rec.status === 'open' && !!rec.artifact && rec.llmSrcHash !== hash(rec.artifact);

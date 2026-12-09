@@ -24,6 +24,8 @@ export interface State {
   sources: { source: string; cost: number; tasks: number }[];
   tasks: { id: string; dev: string; repo: string; source: string; start: number; title: string; prompts: number; cost: number; hint: string; saving: number; rec: string }[];
   recs: RecView[];
+  /** Where ContextOps stops and Alpha continues, said with this team's own numbers. Empty when hidden. */
+  alpha: { limit: string; alpha: string }[];
 }
 
 const group = <T>(items: T[], key: (t: T) => string): Map<string, T[]> => {
@@ -53,6 +55,23 @@ export function buildState(a: Analysis, recs: Rec[], cfg: Config, extra: { now: 
     const k = kindOf.get(t.hintRec) ?? 'loop';
     savingByKind[k] = (savingByKind[k] ?? 0) + t.hintSaving;
   }
+  const open = visible.filter((r) => r.status === 'open');
+  const repoCount = new Set(open.filter((r) => r.repo !== '*').map((r) => r.repo)).size;
+  const files = (n: number): string => `${n} file${n === 1 ? '' : 's'}`;
+  const alpha = cfg.hideAlpha || !tasks.length ? [] : [
+    ...(open.length ? [{
+      limit: `${files(open.length)} ${open.length === 1 ? 'is' : 'are'} waiting to be copied into ${repoCount === 1 ? 'a repo' : `${repoCount} repos`} by hand. Every developer keeps their own copy, and nothing keeps them current.`,
+      alpha: 'Alpha holds skills, context and memory in one place and hands them to every agent.',
+    }] : []),
+    {
+      limit: `Traces are deleted after ${cfg.retentionDays} days, so a pattern that shows up once a month is never seen.`,
+      alpha: 'Alpha keeps the history and the trend.',
+    },
+    {
+      limit: 'ContextOps points at what to change. Someone still has to make each change.',
+      alpha: 'Alpha learns from every run on its own, and can tune a cheaper model on your traces.',
+    },
+  ];
   return {
     generatedAt: extra.now,
     retentionDays: cfg.retentionDays,
@@ -81,6 +100,7 @@ export function buildState(a: Analysis, recs: Rec[], cfg: Config, extra: { now: 
       id: t.id, dev: t.dev, repo: t.repo, source: t.source, start: t.start, title: t.title, prompts: t.prompts,
       cost: t.cost, hint: t.hint, saving: t.hintSaving, rec: t.hintRec,
     })),
+    alpha,
     recs: visible.map(({ artifact, artifactLlm, llmSrcHash, data, key, ...rest }) => ({ ...rest, file: artifactLlm ?? artifact, polished: !!artifactLlm })),
   };
 }

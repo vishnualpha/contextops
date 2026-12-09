@@ -38,7 +38,7 @@
   nav sup { font-size: 11px; color: var(--heat); margin-left: 3px; }
   #meta { margin-left: auto; color: var(--dim); font-size: 13px; }
 
-  main.wrap { padding-top: 84px; padding-bottom: 140px; }
+  main.wrap { padding-top: 84px; padding-bottom: 64px; }
   section + section { margin-top: 104px; }
   h1 { font-size: 15px; font-weight: 400; color: var(--mute); margin: 0; }
   h2 { font-size: 15px; font-weight: 400; color: var(--mute); margin: 0 0 26px; }
@@ -135,6 +135,15 @@
   td.hint a:hover { color: var(--ice); }
   td small { color: var(--dim); display: block; font-size: 12.5px; margin-top: 2px; }
 
+  .stops { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 56px; }
+  .stops p { margin: 0; padding: 18px 0; border-top: 1px solid var(--line); color: var(--mute); }
+  .stops p.a { color: var(--ice); }
+  @media (max-width: 760px) { .stops { grid-template-columns: 1fr; } .stops p.a { border-top: 0; padding-top: 0; } }
+  .link.under { color: var(--ice); display: inline; border-bottom: 1px solid var(--dim); }
+  .link.under:hover { border-color: var(--ice); }
+  footer { margin-top: 140px; color: var(--dim); font-size: 13px; }
+  footer a { color: var(--mute); border-bottom: 1px solid var(--line); }
+  footer a:hover { color: var(--ice); }
   .note { color: var(--heat); margin-top: 28px; font-size: 14px; max-width: 70ch; }
   ol.steps { list-style: none; counter-reset: s; padding: 0; margin: 56px 0 0; display: grid; gap: 52px; max-width: 760px; }
   ol.steps li { counter-increment: s; display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 6px 0; }
@@ -170,9 +179,12 @@ const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 function fileRow(r) {
   const since = r.appliedAt ? new Date(r.appliedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '';
   const by = r.appliedBy ? ` by ${esc(r.appliedBy)}` : '';
-  const proof = !r.appliedAt ? '' : r.afterN
-    ? `<p class="proof">Applied ${since}${by}. Since then, ${esc(r.metricName)} went from <b>${metric(r.metricName, r.baseline)}</b> to <b>${metric(r.metricName, r.after)}</b> over ${plural(r.afterN, 'sample')}${r.status === 'applied' ? ', which is too few to call yet' : ''}.</p>`
-    : `<p class="proof">Applied ${since}${by}. No matching runs since then yet.</p>`;
+  const applied = `Applied ${since}${by}.`;
+  const m = (v) => `<b>${metric(r.metricName, v)}</b>`;
+  // A same-period comparison group is the stronger evidence, so it is shown when there is one.
+  const proof = !r.appliedAt ? '' : !r.afterN ? `<p class="proof">${applied} No matching runs since then yet.</p>`
+    : r.basis === 'control' ? `<p class="proof">${applied} In the same period, ${esc(r.metricName)} was ${m(r.after)} with it and ${m(r.control)} without it (${r.afterN} against ${plural(r.controlN, 'sample')}). Before it was applied: ${metric(r.metricName, r.baseline)}.</p>`
+    : `<p class="proof">${applied} Since then, ${esc(r.metricName)} went from ${m(r.baseline)} to ${m(r.after)} over ${plural(r.afterN, 'sample')}${r.status === 'applied' ? ', which is too few to call yet' : '. Nobody worked without it in that time, so this is before and after only'}.</p>`;
   return `<details class="file" id="f-${r.id}" data-id="${r.id}" ${opened.has(r.id) ? 'open' : ''}>
     <summary>
       <span><span class="path">${esc(fileName(r))}</span><span class="why">${rich(r.title)}</span></span>
@@ -221,7 +233,11 @@ function overview() {
         ${s.devs.map((d) => `<div class="row"><span class="name">${esc(d.dev)}</span><span class="soft opt">${d.promptsPerTask.toFixed(1)}</span><span>${usd(d.cost)}</span><span class="heat">${usd(d.saving)}</span></div>`).join('')}</div>
       </div>
     </section>
-    ${next.length ? `<section><h2>Fix these first</h2>${next.map(fileRow).join('')}</section>` : ''}`;
+    ${next.length ? `<section><h2>Fix these first</h2>${next.map(fileRow).join('')}</section>` : ''}
+    ${s.alpha.length ? `<section><h2>Where ContextOps stops</h2>
+      <div class="stops">${s.alpha.map((x) => `<p>${esc(x.limit)}</p><p class="a">${esc(x.alpha)}</p>`).join('')}</div>
+      <p class="sub" style="margin-top:32px">Alpha is the agent operating layer from the team behind ContextOps. Whatever it builds for you stays yours to take with you. <a class="link under" href="https://thealpha.ai" target="_blank" rel="noopener">See Alpha</a></p>
+    </section>` : ''}`;
 }
 
 function files() {
@@ -276,7 +292,8 @@ function render() {
   $('#nav').innerHTML = TABS.map(([id, label]) => `<a href="#${id}" ${cur === id ? 'aria-current="page"' : ''}>${label}${id === 'files' && n ? `<sup>${n}</sup>` : ''}</a>`).join('');
   $('#meta').textContent = new Date(s.generatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   $('#meta').title = 'Last updated';
-  $('#app').innerHTML = !s.totals.tasks ? connect(true) : cur === 'files' ? files() : cur === 'tasks' ? tasks() : cur === 'connect' ? connect(false) : overview();
+  $('#app').innerHTML = (!s.totals.tasks ? connect(true) : cur === 'files' ? files() : cur === 'tasks' ? tasks() : cur === 'connect' ? connect(false) : overview())
+    + `<footer>ContextOps is open source.${s.alpha.length ? ' From the team behind <a href="https://thealpha.ai" target="_blank" rel="noopener">Alpha</a>.' : ''}</footer>`;
 }
 
 function route() {

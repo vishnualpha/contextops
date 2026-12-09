@@ -42,14 +42,34 @@ export function syncRecs(store: Store, a: Analysis, now: number): Rec[] {
     }
   }
 
+  // Who has each file, and since when. A collector reports this per developer.
+  const holders = new Map<string, Map<string, number>>();
+  for (const s of store.seen()) (holders.get(s.recId) ?? holders.set(s.recId, new Map()).get(s.recId)!).set(s.dev, s.ts);
+
   for (const r of recs.values()) {
     if (!TRACKED.includes(r.status) || r.appliedAt === null) continue;
     const since = r.appliedAt;
-    const m = measure(r, a.turns.filter((t) => t.start >= since), a.tasks.filter((t) => t.start >= since));
+    const who = holders.get(r.id);
+    // With per-developer reports we know exactly whose work had the fix. Marked by hand, we
+    // have to assume everyone had it from that moment on.
+    const hasFix = (dev: string, ts: number): boolean => (who?.size ? ts >= (who.get(dev) ?? Infinity) : ts >= since);
+    const m = measure(r, a.turns.filter((t) => hasFix(t.dev, t.start)), a.tasks.filter((t) => hasFix(t.dev, t.start)));
+    // Same period, no fix: the comparison group. It rules out "everything got cheaper that week".
+    const c = measure(r, a.turns.filter((t) => t.start >= since && !hasFix(t.dev, t.start)), a.tasks.filter((t) => t.start >= since && !hasFix(t.dev, t.start)));
     r.after = m.value;
     r.afterN = m.n;
-    if (m.n < MIN_N[r.kind]) r.status = 'applied';
-    else r.status = m.value <= r.baseline * 0.9 ? 'verified' : 'not_reduced';
+    r.control = c.n ? c.value : null;
+    r.controlN = c.n;
+    if (m.n < MIN_N[r.kind]) {
+      r.status = 'applied';
+      r.basis = null;
+    } else if (c.n >= MIN_N[r.kind]) {
+      r.basis = 'control';
+      r.status = m.value <= c.value * 0.9 ? 'verified' : 'not_reduced';
+    } else {
+      r.basis = 'before';
+      r.status = m.value <= r.baseline * 0.9 ? 'verified' : 'not_reduced';
+    }
   }
 
   for (const r of recs.values()) store.saveRec(r);
@@ -69,6 +89,9 @@ export function setStatus(store: Store, id: string, status: 'open' | 'applied' |
     r.appliedBy = null;
     r.after = null;
     r.afterN = null;
+    r.control = null;
+    r.controlN = null;
+    r.basis = null;
   }
   store.saveRec(r);
   return r;

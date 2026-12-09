@@ -34,7 +34,11 @@ export function markdownReport(s: State, limit = 25): string {
       `${r.kind} · ${r.repo === '*' ? 'all repos' : r.repo} · could have saved ${usd(r.saving)} · ${STATUS[r.status] ?? r.status}`,
       '',
       r.summary,
-      ...(r.appliedAt && r.after !== null && r.afterN ? ['', `Since it was applied: ${r.metricName} went from ${fmt(r.metricName, r.baseline)} to ${fmt(r.metricName, r.after)}.`] : []),
+      ...(r.appliedAt && r.after !== null && r.afterN
+        ? ['', r.basis === 'control' && r.control != null
+          ? `Same period, ${r.metricName}: ${fmt(r.metricName, r.after)} with the fix, ${fmt(r.metricName, r.control)} without it. Before it was applied: ${fmt(r.metricName, r.baseline)}.`
+          : `Since it was applied: ${r.metricName} went from ${fmt(r.metricName, r.baseline)} to ${fmt(r.metricName, r.after)}. No comparison group yet, so this is before and after only.`]
+        : []),
       '',
     ]),
     '## Most expensive tasks',
@@ -43,6 +47,7 @@ export function markdownReport(s: State, limit = 25): string {
     '| --- | --- | --- | ---: | ---: | --- | ---: |',
     ...s.tasks.slice(0, limit).map((k) => `| ${cell(k.dev)} | ${cell(k.repo)} | ${cell(clip(k.title, 60))} | ${k.prompts} | ${usd(k.cost)} | ${cell(k.hint || '-')} | ${k.saving ? usd(k.saving) : '-'} |`),
     '',
+    ...(s.alpha.length ? ['## Where ContextOps stops', '', ...s.alpha.map((x) => `- ${x.limit} ${x.alpha}`), '', 'Alpha is the agent operating layer from the team behind ContextOps: https://thealpha.ai', ''] : []),
   ];
   return lines.join('\n');
 }

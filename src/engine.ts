@@ -6,7 +6,7 @@ import type { Ev, Rec, SeenArtifact } from './types.js';
 import { analyze } from './analyze.js';
 import { syncRecs } from './recs.js';
 import { buildState, type State } from './state.js';
-import { needsPolish, polish } from './llm.js';
+import { embed, needsPolish, polish } from './llm.js';
 import { DAY, hash } from './util.js';
 
 const KINDS = new Set(['prompt', 'llm', 'tool', 'answer']);
@@ -19,6 +19,8 @@ export class Engine {
   private state: State | null = null;
   private dirty = true;
   private polishing = false;
+  /** Prompts seen in the last pass that have no embedding yet. */
+  private toEmbed = new Map<string, string>();
   llmError = '';
 
   constructor(readonly cfg: Config, dbFile?: string) {
@@ -59,7 +61,18 @@ export class Engine {
     const floor = now - this.cfg.retentionDays * DAY;
     this.store.purge(floor);
     const prices = new Prices(this.cfg.dataDir);
-    const a = analyze(this.store.eventsSince(floor), prices, this.cfg.retentionDays);
+    const vectors = this.cfg.llm?.embedModel ? this.store.vectors() : undefined;
+    const a = analyze(this.store.eventsSince(floor), prices, this.cfg.retentionDays, vectors);
+    this.toEmbed.clear();
+    if (vectors) {
+      const live = new Set<string>();
+      for (const t of a.turns) {
+        if (!t.ph || t.tokens.length < 2) continue;
+        live.add(t.ph);
+        if (!vectors.has(t.ph)) this.toEmbed.set(t.ph, t.prompt.slice(0, 400));
+      }
+      if (vectors.size > live.size + 500) this.store.keepVectors(live);
+    }
     const recs = syncRecs(this.store, a, now);
     this.state = buildState(a, recs, this.cfg, { now, events: this.store.eventCount(), unpriced: [...prices.unpriced].sort(), llmError: this.llmError });
     this.dirty = false;
@@ -68,6 +81,37 @@ export class Engine {
 
   rec(id: string): Rec | null {
     return this.store.rec(id);
+  }
+
+  /**
+   * With an embedding model configured, embed prompts that have no vector yet so the next pass
+   * can group asks by meaning. Without one this does nothing and grouping uses shared words.
+   */
+  async embedSome(limit = 512): Promise<number> {
+    const llm = this.cfg.llm;
+    if (!llm?.embedModel || !this.toEmbed.size) return 0;
+    const todo = [...this.toEmbed].slice(0, limit);
+    let done = 0;
+    try {
+      for (let i = 0; i < todo.length; i += 64) {
+        const batch = todo.slice(i, i + 64);
+        const vecs = await embed(llm, batch.map(([, text]) => text));
+        this.store.saveVectors(batch.map(([h], k) => [h, vecs[k]]));
+        done += batch.length;
+      }
+      this.llmError = '';
+    } catch (err) {
+      this.llmError = String((err as Error).message ?? err).slice(0, 200);
+    }
+    if (done) this.dirty = true;
+    return done;
+  }
+
+  /** Everything that happens on its own after traces arrive: analyse, embed, analyse again, polish. */
+  async background(): Promise<void> {
+    this.refresh();
+    if (await this.embedSome()) this.refresh();
+    if (await this.polishSome()) this.refresh();
   }
 
   /** With an LLM configured, rewrite a few generated files per pass. Without one this does nothing. */
