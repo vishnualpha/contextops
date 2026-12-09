@@ -708,6 +708,29 @@ export function measure(rec: Pick<Rec, 'kind' | 'repo' | 'data'>, turns: Turn[],
   }
 }
 
+/** Agents whose traces record a skill being called. Others cannot tell us either way. */
+const SHOWS_SKILL_CALLS = new Set(['claude-code']);
+
+/**
+ * For one skill: the asks it is meant for, and how many of them called it. Only looks at agents
+ * whose traces show skill calls, so a quiet trace is never mistaken for an unused skill.
+ */
+export function skillUse(rec: Pick<Rec, 'repo' | 'data'>, turns: Turn[]): { asks: number; calls: number } {
+  const core = new Set((rec.data.core as string[]) ?? []);
+  const slug = String(rec.data.slug ?? '');
+  const vec = rec.data.vec as number[] | undefined;
+  let asks = 0;
+  let calls = 0;
+  for (const t of turns) {
+    if (!SHOWS_SKILL_CALLS.has(t.source) || (rec.repo !== '*' && t.repo !== rec.repo)) continue;
+    const called = t.prompt.startsWith('/' + slug) || t.tools.some((c) => c.tool === 'Skill' && c.target === slug);
+    if (!called && !(jaccard(t.tokens, core) >= SIM || (!!vec && cosine(t.vec, vec) >= EMBED_SIM))) continue;
+    asks++;
+    if (called) calls++;
+  }
+  return { asks, calls };
+}
+
 /* ---------------------------------------------------------------- the whole pass */
 
 export interface Analysis {

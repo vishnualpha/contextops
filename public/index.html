@@ -103,6 +103,7 @@
   .file .why { color: var(--mute); font-size: 14px; display: block; margin-top: 3px; }
   .status { font-size: 13.5px; color: var(--dim); }
   .status.verified { color: var(--cool); } .status.not_reduced { color: var(--heat); } .status.applied { color: var(--mute); }
+  .status.unused { color: var(--heat); }
   .status.verified::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--cool); box-shadow: 0 0 10px var(--cool); margin-right: 8px; vertical-align: 1px; }
   .amt { text-align: right; color: var(--heat); }
   .file summary .link { justify-self: end; color: var(--ice); }
@@ -185,16 +186,23 @@ function fileRow(r) {
   const proof = !r.appliedAt ? '' : !r.afterN ? `<p class="proof">${applied} No matching runs since then yet.</p>`
     : r.basis === 'control' ? `<p class="proof">${applied} In the same period, ${esc(r.metricName)} was ${m(r.after)} with it and ${m(r.control)} without it (${r.afterN} against ${plural(r.controlN, 'sample')}). Before it was applied: ${metric(r.metricName, r.baseline)}.</p>`
     : `<p class="proof">${applied} Since then, ${esc(r.metricName)} went from ${m(r.baseline)} to ${m(r.after)} over ${plural(r.afterN, 'sample')}${r.status === 'applied' ? ', which is too few to call yet' : '. Nobody worked without it in that time, so this is before and after only'}.</p>`;
+  // Traces only: the file was downloaded, asks it is meant for kept coming, the skill never ran.
+  const u = r.usage;
+  const got = r.downloadedAt ? new Date(r.downloadedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '';
+  const use = !u || !u.asks ? '' : u.unused
+    ? `<p class="proof"><b>Downloaded but not called.</b> Downloaded ${got}. Since then ${plural(u.asks, 'ask')} this skill is meant for came in, and none of them called it. Likely reasons: the file is not in the repo yet, or its description does not match how people word the ask.</p>`
+    : `<p class="proof">Downloaded ${got}. Since then the skill was called in <b>${u.calls} of ${plural(u.asks, 'matching ask')}</b>.</p>`;
   return `<details class="file" id="f-${r.id}" data-id="${r.id}" ${opened.has(r.id) ? 'open' : ''}>
     <summary>
       <span><span class="path">${esc(fileName(r))}</span><span class="why">${rich(r.title)}</span></span>
-      <span class="status ${r.status}">${STATUS[r.status]}</span>
+      <span class="status ${u?.unused ? 'unused' : r.status}">${u?.unused ? 'Downloaded but not called' : STATUS[r.status]}</span>
       <span class="amt">${usd(r.saving)}</span>
       <a class="link" href="/api/recs/${r.id}/file" download title="Download ${esc(fileName(r))}">${DL}Download</a>
     </summary>
     <div class="more">
       <p>${rich(r.summary)}</p>
       ${proof}
+      ${use}
       ${r.evidence.length ? `<ul>${r.evidence.map((e) => `<li>${rich(e.replaceAll(' · ', ', '))}</li>`).join('')}</ul>` : ''}
       <pre>${esc(r.file)}</pre>
       <div class="acts"><button data-act="copy">Copy contents</button>

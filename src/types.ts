@@ -80,4 +80,18 @@ export interface Rec {
   llmSrcHash: string | null;
   /** Where the file belongs inside a repo. */
   artifactPath: string;
+  /** When this file was first downloaded from ContextOps (dashboard, zip or `contextops pull`). */
+  downloadedAt?: number | null;
+  /** Skills only: what the traces say happened after the download. */
+  usage?: SkillUsage | null;
+}
+
+/** Whether a downloaded skill is being called, judged from traces alone. */
+export interface SkillUsage {
+  /** Asks this skill is meant for that arrived after the download, from agents whose traces show skill calls. */
+  asks: number;
+  /** How many of those asks called the skill. */
+  calls: number;
+  /** Enough matching asks came in and none of them called the skill. */
+  unused: boolean;
 }

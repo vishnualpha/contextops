@@ -39,6 +39,7 @@ export function markdownReport(s: State, limit = 25): string {
           ? `Same period, ${r.metricName}: ${fmt(r.metricName, r.after)} with the fix, ${fmt(r.metricName, r.control)} without it. Before it was applied: ${fmt(r.metricName, r.baseline)}.`
           : `Since it was applied: ${r.metricName} went from ${fmt(r.metricName, r.baseline)} to ${fmt(r.metricName, r.after)}. No comparison group yet, so this is before and after only.`]
         : []),
+      ...(r.usage?.unused ? ['', `**Downloaded but not called.** ${r.usage.asks} asks this skill is meant for came in after it was downloaded, and none of them called it.`] : []),
       '',
     ]),
     '## Most expensive tasks',
