@@ -9,6 +9,7 @@ import { repoOf } from './collect/common.js';
 import { markdownReport } from './report.js';
 import { seedDemo } from './demo.js';
 import { pricesFromModelsDev } from './prices.js';
+import { filesForRepo } from './bundle.js';
 import { DAY, usd } from './util.js';
 
 const HELP = `contextops - team context for coding agents
@@ -139,26 +140,20 @@ async function main(): Promise<void> {
 
     case 'pull': {
       const info = repoOf(process.cwd());
-      let files: { id: string; kind: string; title: string; path: string; content: string; scope: string }[];
-      if (server) files = (await getJson(`/api/files?repo=${encodeURIComponent(info.name)}`)).files;
+      let out: [string, string][];
+      if (server) out = (await getJson(`/api/files?repo=${encodeURIComponent(info.name)}`)).files.map((f: { path: string; content: string }) => [f.path, f.content]);
       else {
         const engine = new Engine(cfg);
         engine.refresh();
-        files = engine.store.recs().filter((r) => (r.repo === info.name || r.repo === '*') && r.status !== 'gone' && r.status !== 'dismissed' && r.artifact)
-          .map((r) => ({ id: r.id, kind: r.kind, title: r.title, path: r.artifactPath, content: r.artifactLlm ?? r.artifact, scope: r.repo }));
+        out = filesForRepo(engine.store.recs(), info.name).map((f) => [f.path, f.content]);
         engine.close();
       }
-      if (!files.length) {
+      out = out.filter(([rel]) => rel !== 'CONTEXTOPS-README.txt' && !path.isAbsolute(rel) && !rel.split(/[\\/]/).includes('..'));
+      if (!out.length) {
         console.log(`Nothing to pull for "${info.name}" yet.`);
         return;
       }
       const root = info.root || process.cwd();
-      // Skills and the context file are whole files. Pitfall and routing notes are short sections
-      // that belong together, so they go into one file the agent instructions can point at.
-      const notes = files.filter((f) => f.path === 'CLAUDE.md');
-      const whole = files.filter((f) => f.path !== 'CLAUDE.md');
-      const out: [string, string][] = whole.map((f) => [f.path, f.content]);
-      if (notes.length) out.push(['CONTEXTOPS-NOTES.md', `# Notes from ContextOps for ${info.name}\n\n${notes.map((n) => n.content.trim()).join('\n\n')}\n`]);
       for (const [rel, content] of out) {
         const target = path.join(root, rel);
         if (opt['dry-run']) {

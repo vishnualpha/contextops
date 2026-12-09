@@ -16,7 +16,9 @@ export interface State {
   events: number;
   totals: { cost: number; tasks: number; prompts: number; promptsPerTask: number; devs: number; repos: number; sessions: number; saving: number };
   unpriced: string[];
-  byDay: { day: string; cost: number; tasks: number }[];
+  byDay: { day: string; cost: number; saving: number; tasks: number }[];
+  /** Avoidable spend split by what would have prevented it. Adds up to totals.saving. */
+  savingByKind: Record<string, number>;
   devs: { dev: string; cost: number; tasks: number; prompts: number; promptsPerTask: number; costPerTask: number; saving: number }[];
   repos: { repo: string; cost: number; tasks: number; devs: number; contextRec: string }[];
   sources: { source: string; cost: number; tasks: number }[];
@@ -40,10 +42,17 @@ export function buildState(a: Analysis, recs: Rec[], cfg: Config, extra: { now: 
   for (let i = cfg.retentionDays - 1; i >= 0; i--) {
     const d = new Date(extra.now - i * 86_400_000).toISOString().slice(0, 10);
     const list = perDay.get(d) ?? [];
-    days.push({ day: d, cost: sum(list.map((t) => t.cost)), tasks: list.length });
+    days.push({ day: d, cost: sum(list.map((t) => t.cost)), saving: sum(list.map((t) => t.hintSaving)), tasks: list.length });
   }
 
   const visible = recs.filter((r) => r.status !== 'gone').sort((x, y) => y.saving - x.saving);
+  const kindOf = new Map(recs.map((r) => [r.id, r.kind as string]));
+  const savingByKind: Record<string, number> = {};
+  for (const t of tasks) {
+    if (!t.hintSaving) continue;
+    const k = kindOf.get(t.hintRec) ?? 'loop';
+    savingByKind[k] = (savingByKind[k] ?? 0) + t.hintSaving;
+  }
   return {
     generatedAt: extra.now,
     retentionDays: cfg.retentionDays,
@@ -57,6 +66,7 @@ export function buildState(a: Analysis, recs: Rec[], cfg: Config, extra: { now: 
     },
     unpriced: extra.unpriced,
     byDay: days,
+    savingByKind,
     devs: [...group(tasks, (t) => t.dev)].map(([dev, list]) => {
       const c = sum(list.map((t) => t.cost));
       const p = sum(list.map((t) => t.prompts));

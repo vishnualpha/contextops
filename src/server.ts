@@ -9,6 +9,7 @@ import type { IngestBody } from './types.js';
 import { eventsFromOtlpLogs, eventsFromOtlpTraces } from './otel.js';
 import { setStatus } from './recs.js';
 import { markdownReport } from './report.js';
+import { filesForRepo, repoNames, zip } from './bundle.js';
 
 const PUBLIC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'public');
 const MAX_BODY = 50 * 1024 * 1024;
@@ -100,6 +101,14 @@ export function createServer(engine: Engine): http.Server {
       const method = req.method ?? 'GET';
 
       if (route === '/healthz') return send(res, 200, { ok: true });
+      // The typeface ships with the server, so the dashboard makes no outside requests.
+      const font = route.match(/^\/fonts\/([\w-]+\.woff2)$/);
+      if (method === 'GET' && font) {
+        const file = path.join(PUBLIC, 'fonts', font[1]);
+        if (!fs.existsSync(file)) throw new HttpError(404, 'not found');
+        res.writeHead(200, { 'content-type': 'font/woff2', 'cache-control': 'public, max-age=31536000, immutable' });
+        return res.end(fs.readFileSync(file));
+      }
 
       const need = engine.cfg.token;
       if (need) {
@@ -145,8 +154,10 @@ export function createServer(engine: Engine): http.Server {
         const rec = engine.rec(recRoute[1]);
         if (!rec) throw new HttpError(404, 'no such recommendation');
         if (method === 'GET' && recRoute[2] === '/file') {
-          const name = path.basename(rec.artifactPath) || 'contextops.md';
-          return send(res, 200, rec.artifactLlm ?? rec.artifact, 'text/markdown', { 'content-disposition': `attachment; filename="${name}"` });
+          // Notes for one repo live together in one file, so any note downloads that whole file.
+          const notes = rec.artifactPath === 'CLAUDE.md' ? filesForRepo(engine.store.recs(), rec.repo).find((f) => f.path === 'CONTEXTOPS-NOTES.md') : undefined;
+          const name = notes ? notes.path : path.basename(rec.artifactPath) || 'contextops.md';
+          return send(res, 200, notes ? notes.content : rec.artifactLlm ?? rec.artifact, 'text/markdown', { 'content-disposition': `attachment; filename="${name}"` });
         }
         if (method === 'POST' && recRoute[2] === '/status') {
           const body = await readJson(req);
@@ -161,10 +172,19 @@ export function createServer(engine: Engine): http.Server {
       if (method === 'GET' && route === '/api/files') {
         const repo = url.searchParams.get('repo') ?? '';
         engine.refresh();
-        const files = engine.store.recs()
-          .filter((r) => (r.repo === repo || r.repo === '*') && ['open', 'applied', 'verified', 'not_reduced'].includes(r.status) && r.artifact)
-          .map((r) => ({ id: r.id, kind: r.kind, title: r.title, path: r.artifactPath, content: r.artifactLlm ?? r.artifact, saving: r.saving, scope: r.repo }));
-        return send(res, 200, { repo, files });
+        return send(res, 200, { repo, files: filesForRepo(engine.store.recs(), repo) });
+      }
+
+      // The same files as a zip: one repo, or every repo in its own folder.
+      if (method === 'GET' && route === '/api/bundle.zip') {
+        const repo = url.searchParams.get('repo') ?? '';
+        engine.refresh();
+        const recs = engine.store.recs();
+        const files = repo ? filesForRepo(recs, repo) : repoNames(recs).flatMap((r) => filesForRepo(recs, r).map((f) => ({ ...f, path: `${r}/${f.path}` })));
+        if (!files.length) throw new HttpError(404, 'no generated files yet');
+        const name = `contextops-${(repo || 'all-repos').replace(/[^\w.-]+/g, '-')}.zip`;
+        res.writeHead(200, { 'content-type': 'application/zip', 'content-disposition': `attachment; filename="${name}"`, 'cache-control': 'no-store' });
+        return res.end(zip(files));
       }
 
       throw new HttpError(404, 'not found');

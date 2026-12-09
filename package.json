@@ -4,9 +4,18 @@
   "description": "Lightweight team context engine for coding agents: reads agent traces, shows cost per task, and generates skills, repo context files, fixes and routing recommendations.",
   "type": "module",
   "license": "MIT",
-  "bin": { "contextops": "dist/src/cli.js" },
-  "engines": { "node": ">=22.5" },
-  "files": ["dist/src", "public", "README.md", "LICENSE"],
+  "bin": {
+    "contextops": "dist/src/cli.js"
+  },
+  "engines": {
+    "node": ">=22.5"
+  },
+  "files": [
+    "dist/src",
+    "public",
+    "README.md",
+    "LICENSE"
+  ],
   "scripts": {
     "build": "tsc",
     "test": "tsc && node --test \"dist/test/*.test.js\"",

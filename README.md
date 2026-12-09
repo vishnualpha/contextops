@@ -76,7 +76,7 @@ contextops env --server http://your-server:4319 --token pick-a-team-token
 Telemetry gives cost, prompts, tool calls and errors. Session logs also give file reads, command
 output and answers, which the context file and skills are built from. Use `push` if you can.
 
-**Get the generated files into a repo.** Run inside the repo:
+**Get the generated files into a repo.** The dashboard's Generated files tab lists every file with a download button, plus a zip per repo and one for everything. Or run this inside the repo:
 
 ```bash
 contextops pull --server http://your-server:4319 --token pick-a-team-token
@@ -170,4 +170,4 @@ These are estimates meant to rank what to fix first. The before and after number
 npm test
 ```
 
-MIT licence.
+MIT licence. The dashboard typeface, Saira, is bundled under the SIL Open Font License (`public/fonts/SAIRA-LICENSE.txt`), so the dashboard makes no outside requests.

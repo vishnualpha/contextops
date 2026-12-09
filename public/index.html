@@ -3,233 +3,319 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
 <title>ContextOps</title>
 <style>
+  @font-face { font-family: "Saira"; src: url("/fonts/saira.woff2") format("woff2"); font-weight: 100 900; font-stretch: 50% 125%; font-display: swap; }
   :root {
-    --paper: #f2f5f3; --surface: #ffffff; --ink: #16211d; --soft: #55645e; --line: #d5ddd8;
-    --save: #0b7a6b; --save-bg: #dff1ed; --warn: #a65a08; --warn-bg: #f8ead6; --spend: #2b3a35;
-    --focus: #1c5fd1;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --paper: #121916; --surface: #1a2320; --ink: #e7eeea; --soft: #9aaba4; --line: #2d3a35;
-      --save: #4fc7b4; --save-bg: #173630; --warn: #e3a556; --warn-bg: #3a2c15; --spend: #c9d6d0;
-      --focus: #8ab4ff;
-    }
+    /* Thermal palette: cool steel is spend that had to happen, heat is spend that leaked, aqua is a leak that got fixed. */
+    --void: #060a12; --deep: #0a101c; --panel: #0e1626; --raise: #131d31;
+    --line: rgba(150, 178, 226, .13); --line-2: rgba(150, 178, 226, .26);
+    --ice: #e8eef9; --mute: #92a2bf; --dim: #62728f; --steel: #40537a;
+    --heat: #ffb14a; --heat-2: #ff7a3d; --cool: #57e6c4;
+    --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
   }
   * { box-sizing: border-box; }
-  html { -webkit-text-size-adjust: 100%; }
+  html { -webkit-text-size-adjust: 100%; background: var(--void); }
   body {
-    margin: 0; background: var(--paper); color: var(--ink);
-    font: 15px/1.5 "IBM Plex Sans", "Segoe UI Variable Text", "Segoe UI", "Helvetica Neue", system-ui, sans-serif;
-    font-variant-numeric: tabular-nums;
+    margin: 0; color: var(--ice); min-height: 100vh;
+    font: 400 15px/1.5 "Saira", "Avenir Next", "Segoe UI Variable Text", system-ui, sans-serif;
+    font-stretch: 96%; font-variant-numeric: tabular-nums; letter-spacing: .005em;
+    background:
+      radial-gradient(900px 480px at 82% -120px, rgba(255, 140, 60, .10), transparent 70%),
+      radial-gradient(circle at 1px 1px, rgba(150, 178, 226, .09) 1px, transparent 1.5px) 0 0 / 26px 26px,
+      var(--void);
   }
-  main { max-width: 1160px; margin: 0 auto; padding: 28px 20px 80px; }
-  header.top { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; flex-wrap: wrap; color: var(--soft); font-size: 13px; }
-  header.top strong { color: var(--ink); font-size: 15px; letter-spacing: .01em; }
-  h1 { font-size: clamp(26px, 4.2vw, 44px); line-height: 1.12; font-weight: 600; letter-spacing: -.02em; margin: 34px 0 18px; max-width: 22em; }
-  h1 .avoid { color: var(--save); }
-  h2 { font-size: 19px; font-weight: 600; margin: 48px 0 4px; letter-spacing: -.005em; }
-  .sub { color: var(--soft); margin: 0 0 16px; max-width: 70ch; }
-  code { font: 13px/1.4 ui-monospace, "SF Mono", Menlo, Consolas, monospace; background: color-mix(in srgb, var(--line) 55%, transparent); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+  a { color: inherit; }
+  code, pre { font-family: var(--mono); }
+  code { font-size: .86em; background: rgba(150, 178, 226, .11); padding: 1px 5px; border-radius: 3px; overflow-wrap: anywhere; }
+  :focus-visible { outline: 2px solid var(--heat); outline-offset: 2px; border-radius: 3px; }
 
-  /* The one loud thing: the week's spend as a bar, with the avoidable part hatched. */
-  .split { height: 30px; display: flex; border-radius: 4px; overflow: hidden; background: var(--line); max-width: 760px; }
-  .split .kept { background: var(--spend); }
-  .split .gone { background: repeating-linear-gradient(135deg, var(--save) 0 6px, color-mix(in srgb, var(--save) 55%, var(--surface)) 6px 12px); }
-  .legend { display: flex; gap: 22px; flex-wrap: wrap; color: var(--soft); font-size: 13px; margin-top: 8px; }
-  .legend b { color: var(--ink); font-weight: 600; }
+  .bar { position: sticky; top: 0; z-index: 5; background: rgba(6, 10, 18, .82); backdrop-filter: blur(14px); border-bottom: 1px solid var(--line); }
+  .bar .in { max-width: 1240px; margin: 0 auto; padding: 0 24px; display: flex; align-items: stretch; gap: 28px; flex-wrap: wrap; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 16px; font-stretch: 112%; letter-spacing: .04em; padding: 14px 0; }
+  .brand i { width: 22px; height: 6px; border-radius: 3px; background: linear-gradient(90deg, var(--steel) 0 45%, var(--heat) 45% 100%); box-shadow: 0 0 14px rgba(255, 150, 60, .6); }
+  nav { display: flex; gap: 4px; align-items: stretch; }
+  nav a { display: flex; align-items: center; gap: 7px; padding: 0 14px; text-decoration: none; color: var(--mute); border-bottom: 2px solid transparent; margin-bottom: -1px; font-weight: 500; }
+  nav a:hover { color: var(--ice); }
+  nav a[aria-current="page"] { color: var(--ice); border-bottom-color: var(--heat); }
+  nav a b { font-weight: 500; font-size: 12px; color: var(--void); background: var(--heat); border-radius: 99px; padding: 0 7px; line-height: 18px; }
+  @media (max-width: 720px) { .bar .in { gap: 0 16px; padding: 0 16px; } nav { order: 3; width: 100%; overflow-x: auto; scrollbar-width: none; } nav a { padding: 10px 12px; white-space: nowrap; } nav a:first-child { padding-left: 0; } main { padding: 28px 16px 72px; } .repohead .btn { margin-left: 0; } }
+  .meta { margin-left: auto; display: flex; align-items: center; color: var(--dim); font-size: 13px; padding: 10px 0; }
 
-  .cols { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 36px; margin-top: 36px; align-items: start; }
-  @media (max-width: 860px) { .cols { grid-template-columns: 1fr; } }
-  .cols > section { min-width: 0; }
-  .days { display: flex; align-items: flex-end; gap: 8px; height: 132px; border-bottom: 1px solid var(--line); }
-  .days div { flex: 1; background: var(--spend); border-radius: 3px 3px 0 0; min-height: 2px; position: relative; }
-  .days div span { position: absolute; top: -19px; left: 0; right: 0; text-align: center; font-size: 11.5px; color: var(--soft); }
-  .daylabels { display: flex; gap: 8px; font-size: 12px; color: var(--soft); margin-top: 5px; }
+  main { max-width: 1240px; margin: 0 auto; padding: 36px 24px 96px; }
+  h1 { font-size: 15px; font-weight: 400; color: var(--mute); margin: 0; }
+  h2 { font-size: 21px; font-weight: 500; font-stretch: 108%; margin: 0 0 4px; letter-spacing: .01em; }
+  .sub { color: var(--mute); margin: 0 0 18px; max-width: 72ch; }
+  section + section { margin-top: 56px; }
+
+  /* Hero: two figures joined by the beam. The beam is the one loud element on the page. */
+  .figures { display: flex; justify-content: space-between; align-items: flex-end; gap: 24px; flex-wrap: wrap; margin-top: 10px; }
+  .fig span { display: block; color: var(--mute); }
+  .fig strong { display: block; font-weight: 250; font-stretch: 118%; font-size: clamp(46px, 8.2vw, 104px); line-height: .98; letter-spacing: -.02em; }
+  .fig.leak { text-align: right; }
+  .fig.leak strong { color: var(--heat); text-shadow: 0 0 42px rgba(255, 140, 50, .45); }
+  .beam { display: flex; height: 14px; margin-top: 22px; border-radius: 7px; background: rgba(150, 178, 226, .08); overflow: hidden; }
+  .beam i { display: block; height: 100%; }
+  .beam .needed { background: linear-gradient(90deg, #2b3a58, var(--steel)); }
+  .beam .leak { box-shadow: 0 0 22px rgba(255, 140, 50, .55); border-left: 2px solid var(--void); }
+  .glow { filter: drop-shadow(0 0 16px rgba(255, 140, 50, .5)); }
+  @media (prefers-reduced-motion: no-preference) {
+    .beam { animation: fill .9s cubic-bezier(.2, .7, .1, 1) both; transform-origin: left; }
+    @keyframes fill { from { transform: scaleX(0); opacity: .2; } }
+  }
+  .causes { display: flex; flex-wrap: wrap; gap: 10px 26px; margin-top: 14px; color: var(--mute); font-size: 14px; }
+  .causes span { display: flex; align-items: center; gap: 8px; }
+  .causes i { width: 10px; height: 10px; border-radius: 2px; }
+  .causes b { color: var(--ice); font-weight: 500; }
+  .k-needed { background: var(--steel); } .k-skill { background: #ffc978; } .k-context { background: var(--heat); }
+  .k-routing { background: #ff9440; } .k-issue { background: var(--heat-2); } .k-loop { background: #e8552d; }
+  .cta { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; margin-top: 28px; }
+
+  .btn, button, select {
+    font: inherit; font-size: 14px; font-weight: 500; color: var(--ice); background: transparent; border: 1px solid var(--line-2);
+    border-radius: 4px; padding: 7px 14px; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; gap: 8px; white-space: nowrap;
+  }
+  .btn:hover, button:hover { border-color: var(--mute); background: rgba(150, 178, 226, .07); }
+  .btn.hot { background: var(--heat); border-color: var(--heat); color: #1a0f02; }
+  .btn.hot:hover { background: #ffc26e; border-color: #ffc26e; }
+  .btn.big { padding: 10px 18px; font-size: 15px; }
+  .btn svg { width: 15px; height: 15px; flex: none; }
+  select { background: var(--panel); padding-right: 10px; }
+
+  .two { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 20px; }
+  @media (max-width: 900px) { .two { grid-template-columns: 1fr; } }
+  .panel { background: linear-gradient(180deg, var(--panel), var(--deep)); border: 1px solid var(--line); border-radius: 6px; padding: 20px 22px; min-width: 0; }
+  .panel h2 { font-size: 16px; }
+  .panel .sub { font-size: 13.5px; margin-bottom: 16px; }
+
+  .days { display: flex; align-items: flex-end; gap: 10px; height: 150px; padding-top: 22px; }
+  .days > div { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; position: relative; min-height: 3px; }
+  .days i { display: block; }
+  .days .l { background: linear-gradient(180deg, var(--heat), var(--heat-2)); border-radius: 2px 2px 0 0; }
+  .days .n { background: var(--steel); }
+  .days div:not(:has(.l)) .n { border-radius: 2px 2px 0 0; }
+  .days span { position: absolute; top: -20px; left: -6px; right: -6px; text-align: center; font-size: 12px; color: var(--mute); }
+  .daylabels { display: flex; gap: 10px; font-size: 12.5px; color: var(--dim); margin-top: 8px; border-top: 1px solid var(--line); padding-top: 7px; }
   .daylabels span { flex: 1; text-align: center; }
 
   .scroll { overflow-x: auto; }
   table { border-collapse: collapse; width: 100%; }
-  th { text-align: left; font-weight: 500; color: var(--soft); font-size: 13px; padding: 6px 12px 6px 0; border-bottom: 1px solid var(--line); white-space: nowrap; }
-  td { padding: 9px 12px 9px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
-  th.n, td.n { text-align: right; padding-right: 0; padding-left: 12px; white-space: nowrap; }
-  td.save { color: var(--save); font-weight: 600; }
-  td.task { min-width: 220px; max-width: 340px; }
-  td.hint { min-width: 220px; color: var(--soft); padding-left: 20px; }
-  th.hint { padding-left: 20px; }
-  td small { color: var(--soft); display: block; }
+  th { text-align: left; font-weight: 400; color: var(--dim); font-size: 13px; padding: 0 14px 8px 0; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  td { padding: 10px 14px 10px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+  tr:last-child td { border-bottom: 0; }
+  .n { text-align: right; padding-right: 0; padding-left: 14px; white-space: nowrap; }
+  td.heat { color: var(--heat); font-weight: 500; }
+  td.task { min-width: 230px; max-width: 360px; }
+  td.hint { min-width: 240px; color: var(--mute); }
+  td.hint a { color: var(--mute); text-decoration-color: var(--line-2); text-underline-offset: 3px; }
+  td.hint a:hover { color: var(--ice); }
+  td small { color: var(--dim); display: block; font-size: 12.5px; }
+  .mini { display: flex; height: 4px; border-radius: 2px; overflow: hidden; margin-top: 6px; background: rgba(150, 178, 226, .08); min-width: 90px; }
+  .mini i:first-child { background: var(--steel); } .mini i:last-child { background: var(--heat); }
 
-  .rec { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; margin-top: 10px; }
-  .rec > summary { list-style: none; cursor: pointer; padding: 14px 16px; display: grid; grid-template-columns: 96px minmax(0, 1fr) auto; gap: 14px; align-items: start; }
-  .rec > summary::-webkit-details-marker { display: none; }
-  .rec[open] > summary { border-bottom: 1px solid var(--line); }
-  .kind { font-size: 12.5px; padding: 2px 8px; border-radius: 99px; justify-self: start; background: var(--save-bg); color: var(--save); margin-top: 2px; }
-  .kind.issue, .kind.loop { background: var(--warn-bg); color: var(--warn); }
-  .rec .title { font-weight: 600; }
-  .rec .where { color: var(--soft); font-size: 13px; }
-  .rec .amount { text-align: right; white-space: nowrap; }
-  .rec .amount b { display: block; font-size: 18px; color: var(--save); }
-  .rec .amount span { font-size: 12.5px; color: var(--soft); }
-  .state { font-size: 12.5px; margin-top: 4px; display: inline-block; }
-  .state.verified { color: var(--save); font-weight: 600; }
-  .state.not_reduced { color: var(--warn); font-weight: 600; }
-  .body { padding: 14px 16px 16px; display: grid; gap: 12px; }
-  .body p { margin: 0; max-width: 78ch; }
-  .body ul { margin: 0; padding-left: 18px; color: var(--soft); font-size: 13.5px; }
-  .proof { border-left: 3px solid var(--save); padding: 2px 0 2px 12px; }
-  pre { margin: 0; background: var(--paper); border: 1px solid var(--line); border-radius: 6px; padding: 12px 14px; font: 12.5px/1.55 ui-monospace, "SF Mono", Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 380px; overflow: auto; }
-  .filehead { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; align-items: baseline; font-size: 13px; color: var(--soft); }
-  .actions { display: flex; gap: 8px; flex-wrap: wrap; }
-  button, a.btn, select {
-    font: inherit; font-size: 13.5px; color: var(--ink); background: var(--surface); border: 1px solid var(--line);
-    border-radius: 6px; padding: 6px 12px; cursor: pointer; text-decoration: none;
+  /* Generated files: the download is on the row, not behind a click. */
+  .repo { margin-top: 30px; }
+  .repohead { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding-bottom: 12px; border-bottom: 1px solid var(--line-2); }
+  .repohead h3 { margin: 0; font-size: 18px; font-weight: 500; font-stretch: 108%; }
+  .repohead p { margin: 0; color: var(--dim); font-size: 13.5px; }
+  .repohead .btn { margin-left: auto; }
+  .file { border-bottom: 1px solid var(--line); }
+  .file > summary { list-style: none; cursor: pointer; display: grid; grid-template-columns: 118px minmax(0, 1fr) 150px 96px auto; gap: 16px; align-items: center; padding: 14px 4px; }
+  .file > summary::-webkit-details-marker { display: none; }
+  .file > summary:hover { background: rgba(150, 178, 226, .04); }
+  .tag { font-size: 12.5px; font-weight: 500; display: inline-flex; align-items: center; gap: 7px; color: var(--mute); }
+  .tag i { width: 8px; height: 8px; border-radius: 2px; }
+  .file .path { font: 13.5px/1.4 var(--mono); color: var(--ice); overflow-wrap: anywhere; }
+  .file .why { color: var(--mute); font-size: 13.5px; margin-top: 2px; display: block; }
+  .status { font-size: 13px; color: var(--dim); }
+  .status.verified { color: var(--cool); } .status.not_reduced { color: var(--heat); } .status.applied { color: var(--mute); }
+  .status::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: currentColor; margin-right: 7px; vertical-align: 1px; }
+  .status.verified::before { box-shadow: 0 0 10px var(--cool); }
+  .amt { text-align: right; color: var(--heat); font-weight: 500; font-size: 16px; }
+  .amt small { display: block; color: var(--dim); font-weight: 400; font-size: 12px; }
+  .more { padding: 4px 4px 22px 138px; display: grid; gap: 14px; }
+  .more p { margin: 0; max-width: 80ch; color: var(--mute); }
+  .more p b { color: var(--ice); font-weight: 500; }
+  .more ul { margin: 0; padding-left: 18px; color: var(--dim); font-size: 13.5px; }
+  .proof { border-left: 2px solid var(--cool); padding-left: 14px; }
+  pre { margin: 0; background: #070c16; border: 1px solid var(--line); border-radius: 4px; padding: 14px 16px; font-size: 12.5px; line-height: 1.6; color: #c9d5ea; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 400px; overflow: auto; }
+  .acts { display: flex; gap: 8px; flex-wrap: wrap; }
+  @media (max-width: 880px) {
+    .file > summary { grid-template-columns: minmax(0, 1fr) auto; }
+    .file .tag { grid-column: 1 / -1; } .file .status { grid-column: 1; } .amt { text-align: left; }
+    .more { padding-left: 4px; }
   }
-  button.primary, a.btn.primary { background: var(--ink); color: var(--paper); border-color: var(--ink); }
-  button:hover, a.btn:hover { border-color: var(--soft); }
-  :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-  .filters { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
-  .note { background: var(--warn-bg); color: var(--ink); border-radius: 6px; padding: 10px 14px; margin-top: 16px; font-size: 13.5px; }
-  .setup { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 16px 18px; margin-top: 14px; }
-  .setup h3 { margin: 0 0 6px; font-size: 15px; }
-  .setup p { margin: 0 0 8px; color: var(--soft); }
-  .setup + .setup { margin-top: 10px; }
-  @media (max-width: 620px) { .rec > summary { grid-template-columns: 1fr; } .rec .amount { text-align: left; } }
+
+  .filters { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; align-items: center; }
+  .note { border: 1px solid rgba(255, 177, 74, .4); background: rgba(255, 177, 74, .07); border-radius: 4px; padding: 10px 14px; margin-top: 18px; font-size: 14px; }
+  ol.steps { list-style: none; counter-reset: s; padding: 0; margin: 0; display: grid; gap: 14px; max-width: 860px; }
+  ol.steps li { counter-increment: s; display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 4px 16px; }
+  ol.steps li::before { content: counter(s); grid-row: span 3; font-weight: 250; font-stretch: 118%; font-size: 34px; line-height: 1; color: var(--heat); }
+  ol.steps h3 { margin: 0; font-size: 16px; font-weight: 500; }
+  ol.steps p { margin: 0 0 6px; color: var(--mute); }
+  .empty { max-width: 60ch; margin-top: 40px; }
+  .empty strong { display: block; font-weight: 300; font-stretch: 112%; font-size: clamp(28px, 4vw, 42px); line-height: 1.15; margin-bottom: 12px; }
 </style>
 </head>
 <body>
-<main id="app"><p class="sub" style="margin-top:40px">Reading traces…</p></main>
+<div class="bar"><div class="in">
+  <div class="brand"><i></i>ContextOps</div>
+  <nav id="nav" aria-label="Sections"></nav>
+  <div class="meta" id="meta"></div>
+</div></div>
+<main id="app"></main>
 <script>
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 // Escape first, then turn `backticks` into <code>. Everything shown here comes from traces, so nothing is trusted.
 const rich = (s) => esc(s).replace(/`([^`]+)`/g, '<code>$1</code>');
-const usd = (n) => !isFinite(n) ? '$0' : Math.abs(n) >= 100 ? '$' + n.toFixed(0) : Math.abs(n) >= 1 ? '$' + n.toFixed(2) : '$' + n.toFixed(3);
+const usd = (n) => !isFinite(n) ? '$0' : Math.abs(n) >= 100 ? '$' + Math.round(n).toLocaleString() : Math.abs(n) >= 1 ? '$' + n.toFixed(2) : '$' + n.toFixed(3);
 const metric = (name, v) => (name.startsWith('%') ? v.toFixed(0) + '%' : name.includes('per 100') ? v.toFixed(1) : usd(v));
-const KIND = { skill: 'Skill', context: 'Context file', issue: 'Recurring issue', loop: 'Stuck agent', routing: 'Routing' };
-const WHERE = { skill: 'Save as', context: 'Save as', issue: 'Add to', loop: 'Add to', routing: 'Add to' };
-let state = null, openRecs = new Set(), filter = { dev: '', repo: '' };
+const KIND = { skill: 'Skill', context: 'Context file', issue: 'Pitfall note', loop: 'Stuck-agent note', routing: 'Routing note' };
+const CAUSE = { skill: 'No shared skill', context: 'Re-exploring the repo', routing: 'Model too large', issue: 'Recurring errors', loop: 'Agent stuck' };
+const STATUS = { open: 'Not applied yet', applied: 'Applied, measuring', verified: 'Applied, cost is down', not_reduced: 'Applied, no drop yet', dismissed: 'Dismissed' };
+const DL = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2v8m0 0L4.8 6.8M8 10l3.2-3.2M2.5 13.5h11"/></svg>';
+const TABS = [['overview', 'Overview'], ['files', 'Generated files'], ['tasks', 'Tasks'], ['connect', 'Connect']];
+let state = null, opened = new Set(), filter = { dev: '', repo: '', showDismissed: false }, firstPaint = true;
+const tab = () => (TABS.some(([id]) => '#' + id === location.hash.split('/')[0]) ? location.hash.split('/')[0].slice(1) : 'overview');
+const live = () => state.recs.filter((r) => r.status !== 'dismissed');
+const fileName = (r) => (r.artifactPath === 'CLAUDE.md' ? 'CONTEXTOPS-NOTES.md' : r.artifactPath);
 
-function statusLine(r) {
-  const moved = r.after !== null && r.afterN ? `${esc(r.metricName)} went from ${metric(r.metricName, r.baseline)} to ${metric(r.metricName, r.after)}` : '';
-  if (r.status === 'verified') return `<span class="state verified">Applied and working</span>`;
-  if (r.status === 'not_reduced') return `<span class="state not_reduced">Applied, no drop yet</span>`;
-  if (r.status === 'applied') return `<span class="state">Applied, waiting for more runs</span>`;
-  if (r.status === 'dismissed') return `<span class="state">Dismissed</span>`;
-  return '';
-}
-
-function recHtml(r) {
-  const by = r.appliedBy ? ` by ${esc(r.appliedBy)}` : '';
+function fileRow(r) {
   const since = r.appliedAt ? new Date(r.appliedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '';
-  let proof = '';
-  if (r.appliedAt) {
-    proof = r.afterN
-      ? `<p class="proof">Applied ${since}${by}. Since then, ${esc(r.metricName)} went from <b>${metric(r.metricName, r.baseline)}</b> to <b>${metric(r.metricName, r.after)}</b> (${r.afterN} ${r.afterN === 1 ? 'sample' : 'samples'} so far${r.status === 'applied' ? ', too few to call' : ''}).</p>`
-      : `<p class="proof">Applied ${since}${by}. No matching runs since then yet.</p>`;
-  }
-  const scope = r.repo === '*' ? 'all repos' : r.repo;
-  return `<details class="rec" data-id="${r.id}" ${openRecs.has(r.id) ? 'open' : ''}>
+  const by = r.appliedBy ? ` by ${esc(r.appliedBy)}` : '';
+  const proof = !r.appliedAt ? '' : r.afterN
+    ? `<p class="proof">Applied ${since}${by}. Since then, ${esc(r.metricName)} went from <b>${metric(r.metricName, r.baseline)}</b> to <b>${metric(r.metricName, r.after)}</b> over ${r.afterN} ${r.afterN === 1 ? 'sample' : 'samples'}${r.status === 'applied' ? ', which is too few to call yet' : ''}.</p>`
+    : `<p class="proof">Applied ${since}${by}. No matching runs since then yet.</p>`;
+  return `<details class="file" id="f-${r.id}" data-id="${r.id}" ${opened.has(r.id) ? 'open' : ''}>
     <summary>
-      <span class="kind ${r.kind}">${KIND[r.kind]}</span>
-      <span><span class="title">${rich(r.title)}</span><br><span class="where">${esc(scope)}</span> ${statusLine(r)}</span>
-      <span class="amount"><b>${usd(r.saving)}</b><span>avoidable, last ${state.retentionDays} days</span></span>
+      <span class="tag"><i class="k-${r.kind}"></i>${KIND[r.kind]}</span>
+      <span><span class="path">${esc(fileName(r))}</span><span class="why">${rich(r.title)}</span></span>
+      <span class="status ${r.status}">${STATUS[r.status]}</span>
+      <span class="amt">${usd(r.saving)}<small>avoidable</small></span>
+      <a class="btn" href="/api/recs/${r.id}/file" download title="Download ${esc(fileName(r))}">${DL}Download</a>
     </summary>
-    <div class="body">
+    <div class="more">
       <p>${rich(r.summary)}</p>
       ${proof}
       ${r.evidence.length ? `<ul>${r.evidence.map((e) => `<li>${rich(e)}</li>`).join('')}</ul>` : ''}
-      <div class="filehead"><span>${WHERE[r.kind]} <code>${esc(r.artifactPath)}</code>${r.polished ? ' (rewritten by your LLM)' : ''}</span>
-        <span class="actions">
-          <a class="btn primary" href="/api/recs/${r.id}/file" download>Download file</a>
-          <button data-act="copy">Copy</button>
-          ${r.status === 'open' ? '<button data-act="applied">Mark as applied</button><button data-act="dismissed">Dismiss</button>' : '<button data-act="open">Reopen</button>'}
-        </span></div>
       <pre>${esc(r.file)}</pre>
+      <div class="acts"><button data-act="copy">Copy contents</button>
+        ${r.status === 'open' ? '<button data-act="applied">Mark as applied</button><button data-act="dismissed">Dismiss</button>' : '<button data-act="open">Reopen</button>'}</div>
     </div>
   </details>`;
 }
 
-function setupHtml(empty) {
-  const here = location.origin;
-  return `<div class="setup"><h3>Send traces from each developer's machine</h3>
-      <p>Reads Claude Code, Codex and Cursor session logs for the last ${state.retentionDays} days and sends them here. Keys and tokens are stripped before anything leaves the machine.</p>
-      <pre>contextops push --server ${esc(here)} --watch 30</pre></div>
-    <div class="setup"><h3>Or point agent telemetry here</h3>
-      <p>Any tool that speaks OpenTelemetry can export to this address. This prints the exact settings for Claude Code and Codex.</p>
-      <pre>contextops env --server ${esc(here)}</pre></div>
-    <div class="setup"><h3>Pull the generated files into a repo</h3>
-      <p>Run inside the repo. Writes the context file, skills and notes; the next push reports them as applied.</p>
-      <pre>contextops pull --server ${esc(here)}</pre></div>
-    ${empty ? `<div class="setup"><h3>Just looking?</h3><p>Load a made-up week of traces, then restart the server.</p><pre>contextops demo</pre></div>` : ''}`;
+function overview() {
+  const s = state, t = s.totals, share = t.cost ? Math.min(100, (t.saving / t.cost) * 100) : 0;
+  const causes = Object.entries(s.savingByKind).sort((a, b) => b[1] - a[1]);
+  const maxDay = Math.max(...s.byDay.map((d) => d.cost), 1e-6), maxDev = Math.max(...s.devs.map((d) => d.cost), 1e-6);
+  const topFixes = live().filter((r) => r.status === 'open').slice(0, 3);
+  return `<section>
+      <h1>Agent spend across ${t.devs} ${t.devs === 1 ? 'developer' : 'developers'} and ${t.repos} ${t.repos === 1 ? 'repo' : 'repos'}, last ${s.retentionDays} days</h1>
+      <div class="figures">
+        <div class="fig"><strong>${usd(t.cost)}</strong><span>spent on ${t.tasks} tasks, ${t.promptsPerTask.toFixed(1)} prompts each</span></div>
+        <div class="fig leak"><strong>${usd(t.saving)}</strong><span>of it was avoidable (${share.toFixed(0)}%)</span></div>
+      </div>
+      <div class="glow"><div class="beam" role="img" aria-label="${share.toFixed(0)} percent of spend was avoidable">
+        <i class="needed" style="width:${100 - share}%"></i>${causes.map(([k, v]) => `<i class="leak k-${k}" style="width:${(v / t.cost) * 100}%" title="${CAUSE[k]}: ${usd(v)}"></i>`).join('')}
+      </div></div>
+      <div class="causes"><span><i class="k-needed"></i>Needed <b>${usd(t.cost - t.saving)}</b></span>${causes.map(([k, v]) => `<span><i class="k-${k}"></i>${CAUSE[k]} <b>${usd(v)}</b></span>`).join('')}</div>
+      <div class="cta"><a class="btn hot big" href="#files">${DL}Get the ${live().length} generated files</a><a class="btn big" href="/report.md" download="contextops-report.md">Download the report</a></div>
+      ${s.unpriced.length ? `<div class="note">No price is known for ${s.unpriced.map((m) => `<code>${esc(m)}</code>`).join(', ')}, so those calls count as $0. Run <code>contextops prices sync</code> or add them to prices.json.</div>` : ''}
+      ${s.llmError ? `<div class="note">The LLM could not be reached (${esc(s.llmError)}). Generated files use the plain templates.</div>` : ''}
+    </section>
+    <section class="two">
+      <div class="panel"><h2>Spend by day</h2><p class="sub">The lit part of each bar was avoidable.</p>
+        <div class="days">${s.byDay.map((d) => `<div style="height:${Math.max(2, (d.cost / maxDay) * 100)}%" title="${d.day}: ${usd(d.cost)} spent, ${usd(d.saving)} avoidable, ${d.tasks} tasks"><span>${d.cost ? usd(d.cost) : ''}</span>${d.saving ? `<i class="l" style="flex:${d.saving}"></i>` : ''}<i class="n" style="flex:${Math.max(d.cost - d.saving, 1e-6)}"></i></div>`).join('')}</div>
+        <div class="daylabels">${s.byDay.map((d) => `<span>${new Date(d.day + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'short' })}</span>`).join('')}</div>
+      </div>
+      <div class="panel"><h2>By developer</h2><p class="sub">More prompts per task usually means the agent needed more steering.</p>
+        <div class="scroll"><table><thead><tr><th>Developer</th><th class="n">Tasks</th><th class="n">Prompts per task</th><th class="n">Spent</th><th class="n">Avoidable</th></tr></thead>
+        <tbody>${s.devs.map((d) => `<tr><td>${esc(d.dev)}<div class="mini" style="width:${Math.max(8, (d.cost / maxDev) * 100)}%"><i style="flex:${Math.max(d.cost - d.saving, 1e-6)}"></i><i style="flex:${d.saving}"></i></div></td><td class="n">${d.tasks}</td><td class="n">${d.promptsPerTask.toFixed(1)}</td><td class="n">${usd(d.cost)}</td><td class="n heat">${usd(d.saving)}</td></tr>`).join('')}</tbody></table></div>
+      </div>
+    </section>
+    ${topFixes.length ? `<section><h2>Fix these first</h2><p class="sub">The three files that would have saved the most this week. All of them are under <a href="#files">Generated files</a>.</p>${topFixes.map(fileRow).join('')}</section>` : ''}`;
 }
 
-function render() {
-  const s = state, t = s.totals;
-  const head = `<header class="top"><strong>ContextOps</strong><span>Last ${s.retentionDays} days. ${t.devs} ${t.devs === 1 ? 'developer' : 'developers'}, ${t.repos} ${t.repos === 1 ? 'repo' : 'repos'}, ${t.tasks} tasks. Updated ${new Date(s.generatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}.</span></header>`;
-  if (!t.tasks) {
-    $('#app').innerHTML = `${head}<h1>No traces yet. Connect one developer and this page fills in on its own.</h1>${setupHtml(true)}`;
-    return;
-  }
-  const share = t.cost ? Math.min(100, (t.saving / t.cost) * 100) : 0;
-  const maxDay = Math.max(...s.byDay.map((d) => d.cost), 0.0001);
-  const recs = s.recs.filter((r) => r.status !== 'dismissed');
-  const hidden = s.recs.length - recs.length;
+function files() {
+  const all = filter.showDismissed ? state.recs : live();
+  if (!all.length) return `<section><h2>Generated files</h2><p class="sub">Nothing yet. A pattern has to show up at least three times, in two sessions, before a file is generated for it.</p></section>`;
+  const repos = [...new Set(all.map((r) => r.repo))].sort((a, b) => (a === '*') - (b === '*') || a.localeCompare(b));
+  const dismissed = state.recs.length - live().length;
+  return `<section>
+      <div class="repohead" style="border:0;padding:0"><div><h2>Generated files</h2><p class="sub" style="margin:0">Skills, repo context files and notes built from your team's traces. Drop them into the repo and commit.${state.llm ? '' : ' No LLM is connected, so they are filled in from templates.'}</p></div>
+        <a class="btn hot big" href="/api/bundle.zip" download>${DL}Download everything (.zip)</a></div>
+      ${repos.map((repo) => {
+        const list = all.filter((r) => r.repo === repo);
+        const shared = repo === '*';
+        return `<div class="repo"><div class="repohead"><h3>${shared ? 'All repos' : esc(repo)}</h3><p>${list.length} ${list.length === 1 ? 'file' : 'files'}${shared ? ', included in every repo download' : `, or run <code>contextops pull</code> inside the repo`}</p>
+          ${shared ? '' : `<a class="btn" href="/api/bundle.zip?repo=${encodeURIComponent(repo)}" download>${DL}Download for ${esc(repo)} (.zip)</a>`}</div>
+          ${list.map(fileRow).join('')}</div>`;
+      }).join('')}
+      ${dismissed && !filter.showDismissed ? `<p class="sub" style="margin-top:18px">${dismissed} dismissed. <button data-act="show-dismissed">Show them</button></p>` : ''}
+    </section>`;
+}
+
+function tasks() {
+  const s = state;
   const devs = [...new Set(s.tasks.map((k) => k.dev))].sort(), repos = [...new Set(s.tasks.map((k) => k.repo))].sort();
-  const rows = s.tasks.filter((k) => (!filter.dev || k.dev === filter.dev) && (!filter.repo || k.repo === filter.repo)).slice(0, 80);
-
-  $('#app').innerHTML = `${head}
-    <h1>Your team spent ${usd(t.cost)} on coding agents this week. <span class="avoid">${usd(t.saving)} of it was avoidable.</span></h1>
-    <div class="split" role="img" aria-label="${share.toFixed(0)} percent of spend was avoidable"><div class="kept" style="width:${100 - share}%"></div><div class="gone" style="width:${share}%"></div></div>
-    <div class="legend"><span><b>${usd(t.cost - t.saving)}</b> needed</span><span><b>${usd(t.saving)}</b> avoidable (${share.toFixed(0)}%)</span><span><b>${t.promptsPerTask.toFixed(1)}</b> prompts per task</span><span><b>${usd(t.cost / t.tasks)}</b> per task</span></div>
-    ${s.unpriced.length ? `<div class="note">No price is known for ${s.unpriced.map((m) => `<code>${esc(m)}</code>`).join(', ')}, so those calls count as $0. Run <code>contextops prices sync</code> or add them to prices.json.</div>` : ''}
-    ${s.llmError ? `<div class="note">The LLM could not be reached (${esc(s.llmError)}). Files below use the plain templates.</div>` : ''}
-
-    <div class="cols">
-      <section><h2>Spend by day</h2><p class="sub">Each bar is one day of agent spend.</p>
-        <div class="days">${s.byDay.map((d) => `<div style="height:${Math.max(1.5, (d.cost / maxDay) * 100)}%" title="${d.day}: ${usd(d.cost)}, ${d.tasks} tasks"><span>${d.cost ? usd(d.cost) : ''}</span></div>`).join('')}</div>
-        <div class="daylabels">${s.byDay.map((d) => `<span>${new Date(d.day + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'short' })}</span>`).join('')}</div>
-      </section>
-      <section><h2>By developer</h2><p class="sub">More prompts per task usually means the agent needed more steering.</p>
-        <div class="scroll"><table><thead><tr><th>Developer</th><th class="n">Tasks</th><th class="n">Prompts per task</th><th class="n">Cost</th><th class="n">Per task</th><th class="n">Avoidable</th></tr></thead>
-        <tbody>${s.devs.map((d) => `<tr><td>${esc(d.dev)}</td><td class="n">${d.tasks}</td><td class="n">${d.promptsPerTask.toFixed(1)}</td><td class="n">${usd(d.cost)}</td><td class="n">${usd(d.costPerTask)}</td><td class="n save">${usd(d.saving)}</td></tr>`).join('')}</tbody></table></div>
-      </section>
-    </div>
-
-    <h2>What to fix</h2>
-    <p class="sub">Found by reading the traces: asks that repeat, files agents keep re-reading, errors that keep coming back, and small asks sent to expensive models. Each one comes with a file to drop into the repo. ${s.llm ? '' : 'No LLM is connected, so files are filled in from templates.'}</p>
-    ${recs.length ? recs.map(recHtml).join('') : '<p class="sub">Nothing yet. A pattern has to show up at least three times before it is listed.</p>'}
-    ${hidden ? `<p class="sub" style="margin-top:10px">${hidden} dismissed. <button id="showDismissed">Show</button></p>` : ''}
-
-    <h2>Tasks</h2>
-    <p class="sub">A task is a run of prompts in one session with no break longer than 30 minutes. Most expensive first.</p>
+  const rows = s.tasks.filter((k) => (!filter.dev || k.dev === filter.dev) && (!filter.repo || k.repo === filter.repo)).slice(0, 100);
+  return `<section><h2>Tasks</h2><p class="sub">A task is a run of prompts in one session with no break longer than 30 minutes. Most expensive first.</p>
     <div class="filters">
       <select id="fdev" aria-label="Filter by developer"><option value="">All developers</option>${devs.map((d) => `<option ${filter.dev === d ? 'selected' : ''}>${esc(d)}</option>`).join('')}</select>
       <select id="frepo" aria-label="Filter by repo"><option value="">All repos</option>${repos.map((d) => `<option ${filter.repo === d ? 'selected' : ''}>${esc(d)}</option>`).join('')}</select>
-      <a class="btn" href="/report.md" download="contextops-report.md">Download report</a>
     </div>
-    <div class="scroll"><table><thead><tr><th>Task</th><th>Developer</th><th class="n">Prompts</th><th class="n">Cost</th><th class="hint">How it could cost less</th><th class="n">Saving</th></tr></thead>
-      <tbody>${rows.map((k) => `<tr><td class="task">${esc(k.title)}<small>${esc(k.repo)}, ${new Date(k.start).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}, ${esc(k.source)}</small></td><td>${esc(k.dev)}</td><td class="n">${k.prompts}</td><td class="n">${usd(k.cost)}</td><td class="hint">${k.hint ? rich(k.hint) : ''}</td><td class="n save">${k.saving ? usd(k.saving) : ''}</td></tr>`).join('')}</tbody></table></div>
+    <div class="panel"><div class="scroll"><table><thead><tr><th>Task</th><th>Developer</th><th class="n">Prompts</th><th class="n">Cost</th><th style="padding-left:22px">How it could cost less</th><th class="n">Saving</th></tr></thead>
+      <tbody>${rows.map((k) => `<tr><td class="task">${esc(k.title)}<small>${esc(k.repo)}, ${new Date(k.start).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}, ${esc(k.source)}</small></td><td>${esc(k.dev)}</td><td class="n">${k.prompts}</td><td class="n">${usd(k.cost)}</td><td class="hint" style="padding-left:22px">${k.hint ? (k.rec && state.recs.some((r) => r.id === k.rec) ? `<a href="#files/${k.rec}">${rich(k.hint)}</a>` : rich(k.hint)) : ''}</td><td class="n heat">${k.saving ? usd(k.saving) : ''}</td></tr>`).join('')}</tbody></table></div></div>
+  </section>`;
+}
 
-    <h2>Connect more of the team</h2>
-    <p class="sub">Traces older than ${s.retentionDays} days are deleted. Recommendations and their before and after numbers are kept.</p>
-    ${setupHtml(false)}`;
+function connect(empty) {
+  const here = esc(location.origin);
+  return `<section>${empty ? `<div class="empty"><strong>No traces yet.</strong><p class="sub">Connect one developer and this fills in on its own. Or run <code>contextops demo</code> and restart the server to look around with a made-up week.</p></div>` : `<h2>Connect</h2><p class="sub">Traces older than ${state.retentionDays} days are deleted. Generated files and their before and after numbers are kept.</p>`}
+    <ol class="steps" style="margin-top:26px">
+      <li><h3>Send traces from each developer's machine</h3><p>Reads Claude Code, Codex and Cursor session logs and sends what is new. Keys and tokens are stripped before anything leaves the machine.</p><pre>contextops push --server ${here} --watch 30</pre></li>
+      <li><h3>Pull the generated files into a repo</h3><p>Run inside the repo, or download the zip from Generated files.</p><pre>contextops pull --server ${here}</pre></li>
+      <li><h3>Commit them</h3><p>The next push reports the files as applied, and this page starts measuring whether cost came down.</p><pre>git add CONTEXTOPS.md CONTEXTOPS-NOTES.md .claude/skills && git commit -m "Add ContextOps files"</pre></li>
+    </ol>
+    <p class="sub" style="margin-top:26px">No install on developer machines? Point agent telemetry here instead: <code>contextops env --server ${here}</code> prints the settings for Claude Code and Codex.</p>
+  </section>`;
+}
+
+function render() {
+  const s = state, t = s.totals, cur = tab(), n = live().length;
+  $('#nav').innerHTML = TABS.map(([id, label]) => `<a href="#${id}" ${cur === id ? 'aria-current="page"' : ''}>${label}${id === 'files' && n ? `<b>${n}</b>` : ''}</a>`).join('');
+  $('#meta').textContent = `Updated ${new Date(s.generatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+  $('#app').innerHTML = !t.tasks ? connect(true) : cur === 'files' ? files() : cur === 'tasks' ? tasks() : cur === 'connect' ? connect(false) : overview();
+  if (!firstPaint) for (const b of document.querySelectorAll('.beam')) b.style.animation = 'none';
+  firstPaint = false;
+}
+
+function route() {
+  const id = location.hash.split('/')[1];
+  if (id) opened.add(id);
+  render();
+  if (id) $('#f-' + id)?.scrollIntoView({ block: 'center' });
+  else window.scrollTo(0, 0);
 }
 
 async function load() {
   try {
     const res = await fetch('/api/state');
-    if (!res.ok) throw new Error(res.status === 401 ? 'This server needs the team token. Open it once as /?token=YOUR_TOKEN.' : 'The server answered ' + res.status);
+    if (!res.ok) throw new Error(res.status === 401 ? 'This server needs the team token. Open it once as /?token=YOUR_TOKEN.' : 'The server answered ' + res.status + '.');
     state = await res.json();
     render();
   } catch (err) {
-    if (!state) $('#app').innerHTML = `<h1>Can't load the report.</h1><p class="sub">${esc(err.message)}</p>`;
+    if (!state) $('#app').innerHTML = `<div class="empty"><strong>Can't load the report.</strong><p class="sub">${esc(err.message)}</p></div>`;
   }
 }
 
+window.addEventListener('hashchange', route);
 document.addEventListener('toggle', (e) => {
-  const d = e.target.closest?.('details.rec');
-  if (d) d.open ? openRecs.add(d.dataset.id) : openRecs.delete(d.dataset.id);
+  const d = e.target.closest?.('details.file');
+  if (d) d.open ? opened.add(d.dataset.id) : opened.delete(d.dataset.id);
 }, true);
 document.addEventListener('change', (e) => {
   if (e.target.id === 'fdev') filter.dev = e.target.value;
@@ -237,16 +323,12 @@ document.addEventListener('change', (e) => {
   if (e.target.id === 'fdev' || e.target.id === 'frepo') render();
 });
 document.addEventListener('click', async (e) => {
-  if (e.target.id === 'showDismissed') {
-    e.target.closest('p').outerHTML = state.recs.filter((r) => r.status === 'dismissed').map(recHtml).join('');
-    return;
-  }
   const act = e.target.dataset?.act;
   if (!act) return;
-  const id = e.target.closest('details.rec').dataset.id;
+  if (act === 'show-dismissed') { filter.showDismissed = true; return render(); }
+  const id = e.target.closest('details.file').dataset.id;
   if (act === 'copy') {
-    const text = state.recs.find((r) => r.id === id).file;
-    try { await navigator.clipboard.writeText(text); e.target.textContent = 'Copied'; } catch { e.target.textContent = 'Copy failed'; }
+    try { await navigator.clipboard.writeText(state.recs.find((r) => r.id === id).file); e.target.textContent = 'Copied'; } catch { e.target.textContent = 'Copy failed'; }
     return;
   }
   await fetch(`/api/recs/${id}/status`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ status: act }) });
