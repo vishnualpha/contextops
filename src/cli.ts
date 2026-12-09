@@ -95,7 +95,7 @@ async function collectOnce(engine: Engine | null): Promise<void> {
   fs.mkdirSync(cfg.dataDir, { recursive: true });
   fs.writeFileSync(stateFile, JSON.stringify(state));
   const parts = Object.entries(counts).filter(([, n]) => n).map(([k, n]) => `${k} ${n}`);
-  console.log(`${new Date().toISOString().slice(11, 19)} ${dev}: ${events.length} events read (${parts.join(', ') || 'nothing new'}), ${added} new${artifacts.length ? `, ${artifacts.length} installed file(s) reported` : ''}`);
+  console.log(`${new Date().toISOString().slice(11, 19)} ${dev}: ${events.length} events read (${parts.join(', ') || 'nothing new'}), ${added} new${artifacts.length ? `, ${artifacts.length} applied ${artifacts.length === 1 ? 'fix' : 'fixes'} found in your repos` : ''}`);
 }
 
 async function main(): Promise<void> {

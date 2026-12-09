@@ -3,6 +3,8 @@
 ContextOps reads the traces your team's coding agents already produce and tells you three things:
 what each task cost, why it cost that much, and what to put in the repo so the next run costs less.
 
+![A developer pushes traces, the dashboard shows avoidable spend and generated files, the files are pulled into the repo, and a later push shows the fix working](docs/walkthrough.gif)
+
 It runs as one small process with one SQLite file. No other services, no runtime dependencies,
 and it works without an LLM.
 
@@ -26,6 +28,16 @@ marked applied, and the number it was meant to move is measured again on what ha
 The dashboard shows before and after.
 
 Traces are deleted after 7 days. Recommendations and their before and after numbers are kept.
+
+## What it looks like
+
+The walkthrough and screenshots use made-up demo data. Every terminal command in them was really run.
+
+| | |
+| --- | --- |
+| ![Overview: avoidable spend, split by cause](docs/screenshots/overview.png) | ![Files: every generated file with a download](docs/screenshots/files.png) |
+| ![A skill that was applied, with cost before and after](docs/screenshots/file-working.png) | ![Tasks: cost, prompts and how each could cost less](docs/screenshots/tasks.png) |
+| ![A developer sends traces with one command](docs/screenshots/terminal-push.png) | ![Pull the files into the repo, commit, push again](docs/screenshots/terminal-pull.png) |
 
 ## Try it in two minutes
 
