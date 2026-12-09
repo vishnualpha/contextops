@@ -1,6 +1,6 @@
 import type { Store } from './db.js';
 import type { Rec, RecStatus } from './types.js';
-import { MIN_N, measure, type Analysis } from './analyze.js';
+import { MIN_N, measure, skillUse, type Analysis } from './analyze.js';
 
 const TRACKED: RecStatus[] = ['applied', 'verified', 'not_reduced'];
 
@@ -9,7 +9,8 @@ const TRACKED: RecStatus[] = ['applied', 'verified', 'not_reduced'];
  * - new findings are added with a baseline,
  * - open ones are refreshed (their baseline keeps moving until someone applies the fix),
  * - a generated file found in a developer's repo marks its recommendation as applied,
- * - applied ones are measured again on what happened since, and get a verdict.
+ * - applied ones are measured again on what happened since, and get a verdict,
+ * - downloaded skills are checked against the traces: are agents calling them?
  */
 export function syncRecs(store: Store, a: Analysis, now: number): Rec[] {
   const recs = new Map(store.recs().map((r) => [r.id, r]));
@@ -72,8 +73,34 @@ export function syncRecs(store: Store, a: Analysis, now: number): Rec[] {
     }
   }
 
+  // Downloaded but not called: the skill left ContextOps, asks it is meant for kept arriving,
+  // and no trace shows it being used. Judged from traces only; no repo is read for this.
+  for (const r of recs.values()) {
+    if (r.kind !== 'skill') continue;
+    if (!r.downloadedAt || r.status === 'dismissed' || r.status === 'gone') {
+      r.usage = null;
+      continue;
+    }
+    const since = r.downloadedAt;
+    const u = skillUse(r, a.turns.filter((t) => t.start >= since));
+    r.usage = { ...u, unused: u.asks >= MIN_N.skill && u.calls === 0 };
+  }
+
   for (const r of recs.values()) store.saveRec(r);
   return [...recs.values()];
+}
+
+/** Remember the first time each of these files was handed out. */
+export function markDownloaded(store: Store, ids: string[], now: number): number {
+  let n = 0;
+  for (const id of new Set(ids)) {
+    const r = store.rec(id);
+    if (!r || r.downloadedAt) continue;
+    r.downloadedAt = now;
+    store.saveRec(r);
+    n++;
+  }
+  return n;
 }
 
 /** Manual change from the dashboard or CLI. */

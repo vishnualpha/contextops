@@ -4,7 +4,7 @@ import { Store } from './db.js';
 import { Prices } from './prices.js';
 import type { Ev, Rec, SeenArtifact } from './types.js';
 import { analyze } from './analyze.js';
-import { syncRecs } from './recs.js';
+import { markDownloaded, syncRecs } from './recs.js';
 import { buildState, type State } from './state.js';
 import { embed, needsPolish, polish } from './llm.js';
 import { DAY, hash } from './util.js';
@@ -81,6 +81,11 @@ export class Engine {
 
   rec(id: string): Rec | null {
     return this.store.rec(id);
+  }
+
+  /** Files left ContextOps. From here the traces show whether a downloaded skill gets called. */
+  downloaded(ids: string[], now = Date.now()): void {
+    if (markDownloaded(this.store, ids, now)) this.dirty = true;
   }
 
   /**

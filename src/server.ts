@@ -9,7 +9,7 @@ import type { IngestBody } from './types.js';
 import { eventsFromOtlpLogs, eventsFromOtlpTraces } from './otel.js';
 import { setStatus } from './recs.js';
 import { markdownReport } from './report.js';
-import { filesForRepo, repoNames, zip } from './bundle.js';
+import { filesForRepo, recsForRepo, repoNames, zip } from './bundle.js';
 
 const PUBLIC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'public');
 const MAX_BODY = 50 * 1024 * 1024;
@@ -152,6 +152,7 @@ export function createServer(engine: Engine): http.Server {
           // Notes for one repo live together in one file, so any note downloads that whole file.
           const notes = rec.artifactPath === 'CLAUDE.md' ? filesForRepo(engine.store.recs(), rec.repo).find((f) => f.path === 'CONTEXTOPS-NOTES.md') : undefined;
           const name = notes ? notes.path : path.basename(rec.artifactPath) || 'contextops.md';
+          engine.downloaded([rec.id]);
           return send(res, 200, notes ? notes.content : rec.artifactLlm ?? rec.artifact, 'text/markdown', { 'content-disposition': `attachment; filename="${name}"` });
         }
         if (method === 'POST' && recRoute[2] === '/status') {
@@ -167,7 +168,9 @@ export function createServer(engine: Engine): http.Server {
       if (method === 'GET' && route === '/api/files') {
         const repo = url.searchParams.get('repo') ?? '';
         engine.refresh();
-        return send(res, 200, { repo, files: filesForRepo(engine.store.recs(), repo) });
+        const recs = engine.store.recs();
+        engine.downloaded(recsForRepo(recs, repo).map((r) => r.id));
+        return send(res, 200, { repo, files: filesForRepo(recs, repo) });
       }
 
       // The same files as a zip: one repo, or every repo in its own folder.
@@ -178,6 +181,7 @@ export function createServer(engine: Engine): http.Server {
         const files = repo ? filesForRepo(recs, repo) : repoNames(recs).flatMap((r) => filesForRepo(recs, r).map((f) => ({ ...f, path: `${r}/${f.path}` })));
         if (!files.length) throw new HttpError(404, 'no generated files yet');
         const name = `contextops-${(repo || 'all-repos').replace(/[^\w.-]+/g, '-')}.zip`;
+        engine.downloaded((repo ? [repo] : repoNames(recs)).flatMap((r) => recsForRepo(recs, r).map((x) => x.id)));
         res.writeHead(200, { 'content-type': 'application/zip', 'content-disposition': `attachment; filename="${name}"`, 'cache-control': 'no-store' });
         return res.end(zip(files));
       }

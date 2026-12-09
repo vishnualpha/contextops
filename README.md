@@ -28,6 +28,11 @@ recommendation is marked applied for that developer. From then on ContextOps com
 same period, work done with the file against work done without it. If nobody is left without it,
 it falls back to before and after and says so.
 
+It also watches what happens to a skill after it is downloaded. If asks the skill is meant for
+keep coming in and no trace shows the skill being called, the dashboard marks it "Downloaded but
+not called". This uses traces only, and only from agents whose traces record skill calls (Claude
+Code today).
+
 Traces are deleted after 7 days. Recommendations and their before and after numbers are kept.
 
 ## What it looks like

@@ -13,8 +13,12 @@ const LIVE = new Set(['open', 'applied', 'verified', 'not_reduced']);
  * stuck-agent and routing notes are short sections, so they are joined into one notes file.
  * The dashboard zip, `contextops pull` and the files API all use this, so they always agree.
  */
+export function recsForRepo(recs: Rec[], repo: string): Rec[] {
+  return recs.filter((r) => (r.repo === repo || r.repo === '*') && LIVE.has(r.status) && r.artifact).sort((a, b) => b.saving - a.saving);
+}
+
 export function filesForRepo(recs: Rec[], repo: string): OutFile[] {
-  const mine = recs.filter((r) => (r.repo === repo || r.repo === '*') && LIVE.has(r.status) && r.artifact).sort((a, b) => b.saving - a.saving);
+  const mine = recsForRepo(recs, repo);
   const text = (r: Rec): string => r.artifactLlm ?? r.artifact;
   const out: OutFile[] = mine.filter((r) => r.artifactPath !== 'CLAUDE.md').map((r) => ({ path: r.artifactPath, content: text(r) }));
   const notes = mine.filter((r) => r.artifactPath === 'CLAUDE.md');
@@ -31,6 +35,7 @@ export function filesForRepo(recs: Rec[], repo: string): OutFile[] {
         `${refs.length ? 3 : 2}. Commit. Skills under .claude/skills/ are picked up by Claude Code on their own.`,
         '',
         'ContextOps marks each file as applied once it sees it in the repo, then checks whether cost came down.',
+        'It also watches the traces for each skill, and flags one that was downloaded but is not being called.',
         '',
       ].join('\n'),
     });
